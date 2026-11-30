@@ -205,6 +205,7 @@ body.sable-remote-theme {
 | `src/lib/auth/redirect.ts` | `nativeRedirectUri` returns `echoNativeRedirectUri(…)` (`echo/auth.ts`) first when there is one, and its import (three lines) |
 | `src/lib/features/sidebar/RoomNav.svelte` | `<EchoRoomSpaces {room} />` (`echo/components/RoomSpaces.svelte`) after each row's avatar, in the expanded list only: its spaces on the avatar's edge |
 | `src/lib/features/sidebar/RoomNav.svelte` | `<EchoRoomRing {room} />` (`echo/components/RoomRing.svelte`) first in each row's badge lane (`.room-status`) |
+| `src/lib/config/runtime-config.ts` | `runtimeConfig` passes `config.json` through `echoRuntimeConfig` (`echo/push.ts`) before parsing, and its import (two lines): an echo iOS build pushes through echo's Sygnal under its own bundle ID |
 | `src/lib/features/settings/category-panels.ts` | `echoReactionSettings` (`echo/settings.ts`) in the Notifications panels; `echo: echoCategoryPanels`, the panels of echo's own category (room list, the phone's "Spaces along the top", and Updates) |
 | `src/lib/features/settings/sections.ts` | `...echoSettingsNavGroups` between the Behavior and About groups of `settingsNavGroups` (`echo/settings-category.ts`): echo's own group in the settings sidebar |
 | `src/lib/settings/registry.ts` | `...echoSettingsCategories` (`echo/settings-category.ts`) before the developer category: echo's own "echo" category; and its import |

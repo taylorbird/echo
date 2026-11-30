@@ -1,6 +1,7 @@
 import { asset } from '$app/paths';
 
 import { gifProviderIds, type GifProviderId, type GifsConfig } from '#lib/gif/providers.js';
+import { echoRuntimeConfig } from '../../../echo/push.js';
 
 /** Key names follow v1's `config.json` so a deployment can carry its file over. */
 export type PushDetails = {
@@ -216,6 +217,7 @@ let loading: Promise<RuntimeConfig> | null = null;
 export function runtimeConfig(): Promise<RuntimeConfig> {
   loading ??= fetch(asset('config.json'), { cache: 'no-cache' })
     .then((response) => (response.ok ? (response.json() as Promise<unknown>) : null))
+    .then(echoRuntimeConfig)
     .then(parseRuntimeConfig)
     .catch((error: unknown) => {
       console.debug('[sable config] runtime config unavailable', error);
