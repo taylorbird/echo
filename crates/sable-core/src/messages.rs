@@ -2317,14 +2317,8 @@ mod tests {
             receipt_body("$reply", Some("$other")).await,
             json!({"thread_id": "$root"})
         );
-        assert_eq!(
-            receipt_body("$main", None).await,
-            json!({"thread_id": "main"})
-        );
-        assert_eq!(
-            receipt_body("$main", Some("$root")).await,
-            json!({"thread_id": "main"})
-        );
+        assert_eq!(receipt_body("$main", None).await, json!({}));
+        assert_eq!(receipt_body("$main", Some("$root")).await, json!({}));
     }
 
     #[tokio::test]

@@ -75,7 +75,9 @@ can live here instead.
 - `core/` — echo's Rust in Sable's core, compiled into `crates/sable-core` with `#[path]`
   modules: `reactions.rs` reports reactions to your messages from sync as `echo` core events;
   `brand.rs` is the name servers see (sign-in, new devices, pushers): "echo", in every build,
-  and the OAuth `client_uri` for echo's sign-in schemes (see Identity and updates).
+  and the OAuth `client_uri` for echo's sign-in schemes (see Identity and updates);
+  `receipts.rs` sends the main timeline's read receipts unthreaded, so a room you've read is
+  read in echo too, as it is on the server and in other clients.
 - `auth.ts` — the OAuth/SSO redirect in echo's Electron app: the build's own scheme, which the
   preload passes in (`echoRedirectScheme`).
 - `settings.ts` — echo's own settings as panels in Sable's settings pages (the reaction
@@ -107,6 +109,9 @@ can live here instead.
 - `release-electron.sh` — a signed, notarized Electron release with its update feed
   (`latest-mac.yml`). Releases up to 1.3.0 also carried a Tauri updater feed (`latest.json`) for
   Tauri echo 1.0 and echo-gomuks 0.7 installs; 1.4 dropped it.
+- `UPSTREAM.md` — where echo deliberately behaves differently from Sable, why, and when to drop
+  it. `upstream-check.sh` (read-only) lists what Sable changed since echo's last merge in those
+  places, in the Sable files echo hooks, and in the matrix-sdk pin. Run it before an upstream merge.
 - `visual/` — `mise run echo:shots`: screenshots of the signed-in web app against a throwaway
   homeserver with fake data. See `visual/README.md`.
 
@@ -213,6 +218,8 @@ body.sable-remote-theme {
 | `src/lib/features/settings/ThemeCatalog.svelte` | `<EchoThemeNotice bar />` as the catalog's last child: the confirmation in its bottom bar |
 | `crates/sable-core/src/lib.rs` | `#[path = "../../../echo/core/reactions.rs"] mod echo_reactions;` (two lines) |
 | `crates/sable-core/src/accounts.rs` | `self.echo_watch_reactions(&client, generation);` with Sable's other watchers |
+| `crates/sable-core/src/lib.rs` | `#[path = "../../../echo/core/receipts.rs"] mod echo_receipts;` (two lines) |
+| `crates/sable-core/src/api/timeline.rs` | `MarkReadParams` sends its receipt through `echo_receipts::mark_read` (`echo/core/receipts.rs`), one line in place of five: the main timeline's read receipt is unthreaded, not `thread=main`, so echo's unread counts agree with the server and other clients. Its tests (`messages.rs`, `sdk_timeline_tests.rs`) expect an unthreaded receipt for main-timeline reads (four lines) |
 | `crates/sable-core/src/protocol.rs` | a `CoreEvent::Echo { event }` variant carrying echo's own JSON events (five lines; `src/generated/protocol.ts` regenerated with `mise run generate:types`) |
 | `vitest.config.ts` | `'echo/**/*.test.ts'` in the node project's `include`, so echo's unit tests run |
 | `crates/sable-core/src/lib.rs` | `#[path = "../../../echo/core/brand.rs"] mod echo_brand;` (two lines) |

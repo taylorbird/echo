@@ -3331,7 +3331,7 @@ async fn marking_read_publishes_a_receipt_and_moves_the_marker() {
     let (body, receipt, _, _, _) =
         mark_read_body(false, Some(event_id!("$read").to_owned()), false).await;
 
-    assert_eq!(receipt["thread_id"], json!("main"));
+    assert!(receipt.get("thread_id").is_none(), "{receipt}");
     assert!(body.get("m.read").is_none());
     assert_eq!(body["m.fully_read"], json!("$read"));
     assert!(body.get("m.read.private").is_none(), "{body}");
@@ -3342,7 +3342,7 @@ async fn a_private_reader_still_moves_the_marker_without_telling_the_room() {
     let (body, receipt, _, _, _) =
         mark_read_body(true, Some(event_id!("$read").to_owned()), false).await;
 
-    assert_eq!(receipt["thread_id"], json!("main"));
+    assert!(receipt.get("thread_id").is_none(), "{receipt}");
     assert!(body.get("m.read.private").is_none());
     assert_eq!(
         body["m.fully_read"],

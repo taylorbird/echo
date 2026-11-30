@@ -493,12 +493,7 @@ impl Handler for MarkReadParams {
             core.timeline_for(&self.room_id, thread_root.as_ref())
                 .await?
         };
-        receipt_sent(core, timeline
-            .send_single_receipt(receipt_type, event_id.clone()).await)?;
-        if self.fully_read && thread_root.is_none() {
-            receipt_sent(core, timeline
-                .send_multiple_receipts(Receipts::new().fully_read_marker(event_id)).await)?;
-        }
+        receipt_sent(core, crate::echo_receipts::mark_read(&timeline, receipt_type, event_id, thread_root.as_ref(), self.fully_read).await)?;
         Ok(())
     }
 }
