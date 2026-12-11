@@ -48,6 +48,9 @@ CONFIGS=(
 	--config echo/tauri.echo.ios.conf.json
 	--config echo/tauri.echo.release.conf.json
 	--config "{\"bundle\":{\"iOS\":{\"bundleVersion\":\"$BUILD\"}}}"
+	# The release signs in through its own scheme (echo/auth.ts); tauri.echo.ios.conf.json
+	# names the dev build's.
+	--config '{"plugins":{"deep-link":{"mobile":[{"scheme":["com.github.taylorbird.echo"],"appLink":false}]}}}'
 )
 
 COMMON="$(cd "$(git -C "$ROOT" rev-parse --git-common-dir)/.." && pwd)"
@@ -65,7 +68,7 @@ cd "$ROOT"
 if [[ -d src-tauri/gen/apple/Externals ]]; then
 	find src-tauri/gen/apple/Externals -type f -delete
 fi
-node echo/ios/prepare.mjs template
+node echo/ios/prepare.mjs template "$BUNDLE_ID"
 pnpm ios:frameworks
 pnpm tauri ios init --ci "${CONFIGS[@]}"
 node echo/ios/prepare.mjs icons
@@ -115,6 +118,12 @@ xcodebuild -project "$ROOT/src-tauri/gen/apple/app.xcodeproj" -scheme app_iOS \
 # App Store Connect rejects a bundle holding standalone libraries.
 STRAY="$(find "$ARCHIVE/Products/Applications/echo.app" -maxdepth 1 \( -name '*.a' -o -name '*.dylib' \))"
 [[ -z "$STRAY" ]] || die "the app bundle contains libraries App Store Connect rejects: $STRAY"
+
+# echo signs in through its own scheme only (echo/auth.ts); Sable's must not come back.
+SCHEMES="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes' \
+	"$ARCHIVE/Products/Applications/echo.app/Info.plist" | grep -E '^ +[a-z]' | tr -d ' ' | sort -u)"
+[[ "$SCHEMES" == "com.github.taylorbird.echo" ]] ||
+	die "the app must declare only com.github.taylorbird.echo, it declares: $SCHEMES"
 
 DESTINATION=export
 ((UPLOAD)) && DESTINATION=upload

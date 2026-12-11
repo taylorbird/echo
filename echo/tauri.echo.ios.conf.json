@@ -10,5 +10,15 @@
       "template": "echo/ios/build/project.yml",
       "developmentTeam": null
     }
+  },
+  "plugins": {
+    "deep-link": {
+      "mobile": [
+        {
+          "scheme": ["com.github.taylorbird.echo.dev"],
+          "appLink": false
+        }
+      ]
+    }
   }
 }

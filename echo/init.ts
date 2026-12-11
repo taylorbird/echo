@@ -10,6 +10,7 @@ import { supportsDesktopWindow } from '#lib/platform/window-decorations.js';
 import { applyDeploymentDefaults } from '#lib/settings/preferences.svelte.js';
 import { BREAKPOINTS } from '#lib/ui/breakpoints.js';
 import { startEcho } from './active.js';
+import { loadEchoIosScheme } from './auth.js';
 import { closePanelOnEscape } from './panels.js';
 import { expandOnMarkerClick } from './sections.js';
 import UpdateNotice from './components/UpdateNotice.svelte';
@@ -110,6 +111,10 @@ if (browser) {
     characterData: true,
   });
 }
+
+// The iPhone app signs in through its own scheme, worked out from its bundle ID
+// (echo/auth.ts); Electron's preload passes its scheme in.
+if (browser) void loadEchoIosScheme();
 
 if (browser) closePanelOnEscape();
 if (browser) expandOnMarkerClick();

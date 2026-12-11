@@ -78,8 +78,9 @@ can live here instead.
   and the OAuth `client_uri` for echo's sign-in schemes (see Identity and updates);
   `receipts.rs` sends the main timeline's read receipts unthreaded, so a room you've read is
   read in echo too, as it is on the server and in other clients.
-- `auth.ts` — the OAuth/SSO redirect in echo's Electron app: the build's own scheme, which the
-  preload passes in (`echoRedirectScheme`).
+- `auth.ts` — the OAuth/SSO redirect in echo's apps: the build's own scheme, which the
+  Electron preload passes in (`echoRedirectScheme`) and the iPhone app works out from its bundle
+  ID at startup (`loadEchoIosScheme`, from `init.ts`).
 - `settings.ts` — echo's own settings as panels in Sable's settings pages (the reaction
   settings, under Notifications). Kept on this device.
 - `settings-category.ts` — echo's own category in the settings list, "echo" (`/settings/echo`),
@@ -290,7 +291,10 @@ Each build declares only its own scheme in its Info.plist and doesn't take it ov
 with the reversed host (`com.github`) and never fetches the page, so echo needs no website.
 Signed-in accounts don't need the old `moe.sable.next` scheme: a re-authentication whose
 redirect differs from the stored client's registers a new client for the same device. Echo
-builds dropped `moe.sable.next` outright; Tauri builds (`tauri.echo*.json`, mobile) keep it. An
+builds dropped `moe.sable.next` outright, the iPhone app too: `echo/ios/prepare.mjs` swaps it out
+of the Info.plist template for the build's own scheme, `plugins.deep-link` in
+`tauri.echo.ios.conf.json` (and `testflight.sh` for the release) names the same one, and
+`testflight.sh` refuses an archive that declares any other. An
 unpackaged `dev.sh` copy declares nothing, so its sign-in ends in the browser at a
 `com.github.taylorbird.echo.dev:/login?…` URL to hand to the running copy by hand.
 

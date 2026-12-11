@@ -12,6 +12,12 @@
 // iOS draws its own shape and glass over it. (The PNGs the template used to get were the
 // Mac's: a rounded square inset on a transparent canvas, which iOS showed with a border.)
 //
+// The template also declares Sable's sign-in scheme (moe.sable.next). echo's iPhone app
+// declares only its own, worked out from the identifier the project is generated for
+// (`template <identifier>`, default dev.tbird.echo.dev): the same mapping as echo/auth.ts.
+// plugins.deep-link in echo/tauri.echo.ios.conf.json (and testflight.sh for the release)
+// must name the same scheme, since the deep-link plugin patches the plist from it.
+//
 // `node echo/ios/prepare.mjs icons`, after it: `tauri ios init` fills the generated
 // project's own catalog with Tauri's default AppIcon set, which would clash with echo's
 // AppIcon.icon by name, so this removes it.
@@ -32,7 +38,17 @@ function swap(text, from, to) {
   return text.replaceAll(from, to);
 }
 
-function writeTemplate() {
+// Keep in step with echoSchemeForIdentifier in echo/auth.ts.
+function echoScheme(identifier) {
+  const base = 'dev.tbird.echo';
+  const suffix = identifier.startsWith(base) ? identifier.slice(base.length) : null;
+  if (suffix === null || (suffix !== '' && !/^\.[a-z0-9][a-z0-9.-]*$/.test(suffix))) {
+    throw new Error(`echo/ios/prepare.mjs: ${identifier} is not an echo identifier`);
+  }
+  return `com.github.taylorbird.echo${suffix}`;
+}
+
+function writeTemplate(identifier) {
   let template = readFileSync(sableTemplate, 'utf8');
   // The project lives in src-tauri/gen/apple, so paths climb three levels to the repo.
   template = swap(
@@ -45,6 +61,12 @@ function writeTemplate() {
   template = swap(template, /\n *ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES:[^\n]*/g, '');
   template = swap(template, /\bSable (uses|connects|shares|saves)\b/g, 'echo $1');
   template = swap(template, 'CFBundleDisplayName: Sable', 'CFBundleDisplayName: echo');
+  // echo signs in through its own scheme only (echo/auth.ts).
+  template = swap(
+    template,
+    /(\n *- CFBundleURLName: )sable(\n *CFBundleURLSchemes:\n *- )moe\.sable\.next\b/g,
+    `$1echo$2${echoScheme(identifier)}`
+  );
   // iPhones run portrait only: a phone on its side is wider than 48rem, which is
   // the desktop layout's breakpoint, so landscape would swap echo's phone UI
   // for the desktop's. iPads keep every orientation (they get the desktop's).
@@ -61,8 +83,8 @@ function writeTemplate() {
 }
 
 const step = process.argv[2];
-if (step === 'template') writeTemplate();
+if (step === 'template') writeTemplate(process.argv[3] ?? 'dev.tbird.echo.dev');
 else if (step === 'icons') {
   rmSync(generatedIconSet, { recursive: true, force: true });
   console.log("Removed Tauri's default AppIcon set from src-tauri/gen/apple/Assets.xcassets");
-} else throw new Error('usage: node echo/ios/prepare.mjs <template|icons>');
+} else throw new Error('usage: node echo/ios/prepare.mjs <template [identifier]|icons>');
