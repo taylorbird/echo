@@ -208,6 +208,7 @@ body.sable-remote-theme {
 | `electron/src/preload.ts` | `echoRedirectScheme: ECHO_SCHEME` (`echo/electron/app.ts`) in the `sableElectron` bridge, and its import (two lines) |
 | `electron/package.mjs` | the builder config is `process.env.SABLE_BUILDER_CONFIG ?? …`: `build.sh` passes `echo/electron/electron-builder.echo.ts` |
 | `src/lib/auth/redirect.ts` | `nativeRedirectUri` returns `echoNativeRedirectUri(…)` (`echo/auth.ts`) first when there is one, and its import (three lines) |
+| `src/lib/features/room/timeline/TimelineList.svelte` | `reading` also needs `!echoRoomCovered(page.state.mobileDrawer)` (`echo/mobile/covered.ts`): a room under the phone's list doesn't mark messages read; one statement, plus its import |
 | `src/lib/features/sidebar/RoomNav.svelte` | `<EchoRoomSpaces {room} />` (`echo/components/RoomSpaces.svelte`) after each row's avatar, in the expanded list only: its spaces on the avatar's edge |
 | `src/lib/features/sidebar/RoomNav.svelte` | `<EchoRoomRing {room} />` (`echo/components/RoomRing.svelte`) first in each row's badge lane (`.room-status`) |
 | `src/lib/config/runtime-config.ts` | `runtimeConfig` passes `config.json` through `echoRuntimeConfig` (`echo/push.ts`) before parsing, and its import (two lines): an echo iOS build pushes through echo's Sygnal under its own bundle ID |
