@@ -32,6 +32,9 @@ die() {
 
 [[ -n "$TEAM" ]] || die "set ECHO_IOS_TEAM to your Apple developer team ID"
 [[ -d "$ROOT/src-tauri/gen/apple" ]] || die "no iOS project: run 'mise run echo:ios:init' first"
+# testflight.sh leaves the project under the release identity; switch it back.
+grep -q "PRODUCT_BUNDLE_IDENTIFIER: $BUNDLE_ID$" "$ROOT/src-tauri/gen/apple/project.yml" ||
+	mise run --cd "$ROOT" echo:ios:init
 
 # The same shared, slimmer Rust build as sim.sh.
 COMMON="$(cd "$(git -C "$ROOT" rev-parse --git-common-dir)/.." && pwd)"
