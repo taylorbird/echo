@@ -39,9 +39,13 @@ die() {
 }
 
 [[ -d "$ROOT/src-tauri/gen/apple" ]] || die "no iOS project: run 'mise run echo:ios:init' first"
-# testflight.sh leaves the project under the release identity; switch it back.
-grep -q "PRODUCT_BUNDLE_IDENTIFIER: $BUNDLE_ID$" "$ROOT/src-tauri/gen/apple/project.yml" ||
+# testflight.sh leaves the project under the release identity, and a project generated
+# before echo had its own sign-in scheme still declares Sable's: regenerate either.
+if ! grep -q "PRODUCT_BUNDLE_IDENTIFIER: $BUNDLE_ID$" "$ROOT/src-tauri/gen/apple/project.yml" ||
+	! grep -q "<string>com.github.taylorbird.echo.dev</string>" "$ROOT/src-tauri/gen/apple/app_iOS/Info.plist" ||
+	grep -q "<string>moe.sable.next</string>" "$ROOT/src-tauri/gen/apple/app_iOS/Info.plist"; then
 	mise run --cd "$ROOT" echo:ios:init
+fi
 
 UDID="$(xcrun simctl list devices available -j |
 	jq -r --arg name "$NAME" '[.devices[][] | select(.name == $name)][0].udid // empty')"

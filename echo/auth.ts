@@ -31,8 +31,25 @@ export function echoSchemeForIdentifier(identifier: string): string | null {
   return `${ECHO_SCHEME_PREFIX}${suffix}`;
 }
 
-/** On an echo iPhone build, remembers its sign-in scheme; elsewhere does nothing. */
-export async function loadEchoIosScheme(): Promise<void> {
+let iosSchemeLoad: Promise<void> | null = null;
+
+/** On an echo iPhone build, remembers its sign-in scheme; elsewhere does nothing. Started once
+    from echo/init.ts; echoSignInReady waits for it. */
+export function loadEchoIosScheme(): Promise<void> {
+  iosSchemeLoad ??= readEchoIosScheme();
+  return iosSchemeLoad;
+}
+
+/**
+ * Sable's sign-in launch (src/lib/features/auth/flow/redirect-controller.svelte.ts) awaits this
+ * before it builds the redirect, so a sign-in started right after launch can't fall back to
+ * Sable's scheme while the bundle ID is still being read.
+ */
+export function echoSignInReady(): Promise<void> {
+  return loadEchoIosScheme();
+}
+
+async function readEchoIosScheme(): Promise<void> {
   if (!isTauri()) return;
   try {
     const { type } = await import('@tauri-apps/plugin-os');

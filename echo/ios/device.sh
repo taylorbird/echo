@@ -32,9 +32,13 @@ die() {
 
 [[ -n "$TEAM" ]] || die "set ECHO_IOS_TEAM to your Apple developer team ID"
 [[ -d "$ROOT/src-tauri/gen/apple" ]] || die "no iOS project: run 'mise run echo:ios:init' first"
-# testflight.sh leaves the project under the release identity; switch it back.
-grep -q "PRODUCT_BUNDLE_IDENTIFIER: $BUNDLE_ID$" "$ROOT/src-tauri/gen/apple/project.yml" ||
+# testflight.sh leaves the project under the release identity, and a project generated
+# before echo had its own sign-in scheme still declares Sable's: regenerate either.
+if ! grep -q "PRODUCT_BUNDLE_IDENTIFIER: $BUNDLE_ID$" "$ROOT/src-tauri/gen/apple/project.yml" ||
+	! grep -q "<string>com.github.taylorbird.echo.dev</string>" "$ROOT/src-tauri/gen/apple/app_iOS/Info.plist" ||
+	grep -q "<string>moe.sable.next</string>" "$ROOT/src-tauri/gen/apple/app_iOS/Info.plist"; then
 	mise run --cd "$ROOT" echo:ios:init
+fi
 
 # The same shared, slimmer Rust build as sim.sh.
 COMMON="$(cd "$(git -C "$ROOT" rev-parse --git-common-dir)/.." && pwd)"

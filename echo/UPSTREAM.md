@@ -24,6 +24,17 @@ Each entry: a `##` heading, then `- watch:` with backticked paths in Sable's tre
   `thread=main` from the main timeline.
 - watch: `crates/sable-core/src/api/timeline.rs` `crates/sable-core/src/timelines.rs` `Cargo.toml`
 
+## sign-in — echo builds sign in through their own scheme (2026-12-11)
+
+- What: Electron and iPhone builds redirect OAuth/SSO to `com.github.taylorbird.echo[.suffix]`
+  instead of Sable's `moe.sable.next` (`echo/auth.ts`, hooked in `redirect.ts` and
+  `redirect-controller.svelte.ts`; the iPhone plist via `echo/ios/prepare.mjs`).
+- Why: each echo build declares only its own scheme, so a release, a dev build and Sable
+  never take each other's sign-in, and servers show echo's client, not Sable's.
+- Drop when: never, while echo has its own bundle IDs. Re-check if Sable changes how the
+  native redirect is chosen or the template's `CFBundleURLTypes`.
+- watch: `src/lib/auth/redirect.ts` `src/lib/features/auth/flow/redirect-controller.svelte.ts` `src-tauri/ios-project.yml`
+
 ## push — iOS push goes through echo's Sygnal (2026-11-20)
 
 - What: an echo iOS build rewrites `pushNotificationDetails` to echopg.tbird.dev and its

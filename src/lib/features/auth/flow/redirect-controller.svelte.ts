@@ -1,4 +1,5 @@
 import { on } from 'svelte/events';
+import { echoSignInReady } from '../../../../../echo/auth.js';
 import {
   callbackChannelName,
   createRedirectUri,
@@ -98,6 +99,7 @@ export class RedirectController {
         this.setError(intent, this.options.getValidationError() ?? t('errors.homeserverNotFound'));
         return;
       }
+      await echoSignInReady();
       const callbackUri = this.redirectUri(type);
       const authorizationUrl =
         type === 'oidc'
