@@ -32,6 +32,12 @@ export interface ReactionToOwn {
   target_event_id: string;
   excerpt: string;
   origin_server_ts: number;
+  /**
+   * How long ago the reaction was sent, on the server's clock, as the core
+   * measured it; null when it couldn't. This device's clock may be off from
+   * the server's, so `origin_server_ts` alone can't say how old it is.
+   */
+  age_ms: number | null;
 }
 
 export interface ReactionPop {
@@ -59,6 +65,7 @@ export function reactionToOwn(event: CoreEvent): ReactionToOwn | null {
   const fields = body as Record<string, unknown>;
   if (fields.kind !== 'reaction_to_own') return null;
   const { room_id, sender, key, target_event_id, excerpt, origin_server_ts } = fields;
+  const age_ms = typeof fields.age_ms === 'number' ? fields.age_ms : null;
   if (
     typeof room_id !== 'string' ||
     typeof sender !== 'string' ||
@@ -70,7 +77,7 @@ export function reactionToOwn(event: CoreEvent): ReactionToOwn | null {
   ) {
     return null;
   }
-  return { room_id, sender, key, target_event_id, excerpt, origin_server_ts };
+  return { room_id, sender, key, target_event_id, excerpt, origin_server_ts, age_ms };
 }
 
 function localStore(): Storage | null {
@@ -186,10 +193,13 @@ export class EchoReactions {
   receive(reaction: ReactionToOwn, room: { muted: boolean; open: boolean }): void {
     if (!this.inList || room.muted) return;
     const now = this.#now();
-    const live = now - reaction.origin_server_ts <= LIVE_MS;
+    // Without the core's measure, the server's timestamp against this clock.
+    const age = reaction.age_ms ?? now - reaction.origin_server_ts;
+    const live = age <= LIVE_MS;
     if (live) this.#pop(reaction, now);
 
-    const news = live || reaction.origin_server_ts > this.#since;
+    // When it was sent, on this device's clock, as the watermark is.
+    const news = live || now - age > this.#since;
     if (!this.asNotifications || room.open || !news || this.#account === null) return;
     const current = this.#markers.get(reaction.room_id);
     if (current !== undefined && current.at > reaction.origin_server_ts) return;

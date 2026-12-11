@@ -42,6 +42,7 @@ function reaction(fields: Partial<ReactionToOwn> = {}): ReactionToOwn {
     target_event_id: '$mine',
     excerpt: 'my words',
     origin_server_ts: Date.now(),
+    age_ms: null,
     ...fields,
   };
 }
@@ -93,6 +94,26 @@ describe('EchoReactions', () => {
     const reactions = signedIn();
     reactions.receive(reaction({ origin_server_ts: Date.now() - LIVE_MS - 1 }), elsewhere);
     expect(reactions.pop(ROOM)).toBeNull();
+  });
+
+  it("goes by the core's age, not this clock, when the clocks disagree", () => {
+    const reactions = signedIn();
+    // This device's clock runs ten minutes ahead of the server's.
+    const serverNow = Date.now() - 600_000;
+    reactions.receive(reaction({ origin_server_ts: serverNow - 2000, age_ms: 2000 }), elsewhere);
+    expect(reactions.pop(ROOM)?.key).toBe('👍');
+
+    // Ten minutes behind: a reaction from an hour ago, by the server's clock.
+    const other = '!other:example.org';
+    reactions.receive(
+      reaction({
+        room_id: other,
+        origin_server_ts: Date.now() + 600_000 - 3_600_000,
+        age_ms: 3_600_000,
+      }),
+      elsewhere
+    );
+    expect(reactions.pop(other)).toBeNull();
   });
 
   it('ignores muted rooms', () => {
@@ -173,6 +194,13 @@ describe('EchoReactions', () => {
       elsewhere
     );
     expect(restarted.marker('!old:example.org')).toBeNull();
+
+    // A skewed timestamp from before the watermark, sent after it by its age.
+    restarted.receive(
+      reaction({ room_id: '!skewed:example.org', origin_server_ts: closedAt - 1000, age_ms: 1000 }),
+      elsewhere
+    );
+    expect(restarted.marker('!skewed:example.org')).toBe('👍');
   });
 
   it("doesn't mark old history on an account's first run", () => {
@@ -201,6 +229,9 @@ describe('reactionToOwn', () => {
     );
     expect(reactionToOwn({ type: 'echo', event: { ...payload, kind: 'other' } })).toBeNull();
     expect(reactionToOwn({ type: 'echo', event: { ...payload, key: 7 } })).toBeNull();
+    expect(reactionToOwn({ type: 'echo', event: { ...payload, age_ms: 1500 } })?.age_ms).toBe(1500);
+    const { age_ms: _, ...withoutAge } = payload;
+    expect(reactionToOwn({ type: 'echo', event: withoutAge })?.age_ms).toBeNull();
     expect(reactionToOwn({ type: 'room_widgets_changed', room_id: ROOM })).toBeNull();
   });
 });
