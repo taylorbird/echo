@@ -12,6 +12,7 @@ import { supportsAutoUpdate } from '#lib/platform/updates.js';
 import { BREAKPOINTS } from '#lib/ui/breakpoints.js';
 import { echoActive } from './active.js';
 import EchoSettings from './components/EchoSettings.svelte';
+import FeedbackSettings from './components/FeedbackSettings.svelte';
 import PhoneLayoutSettings from './components/PhoneLayoutSettings.svelte';
 import ReactionSettings from './components/ReactionSettings.svelte';
 import UpdateSettings from './components/UpdateSettings.svelte';
@@ -52,9 +53,17 @@ export const echoUpdateSettings: CategoryPanel = {
   when: () => echoActive() && electronBridge() !== undefined && supportsAutoUpdate(),
 };
 
+/** echo's category, everywhere: "Send feedback" (echo/feedback.ts). */
+export const echoFeedbackSettings: CategoryPanel = {
+  component: FeedbackSettings,
+  section: 'echo-feedback',
+  when: echoActive,
+};
+
 /** Everything in echo's own category (echo/settings-category.ts), in order. */
 export const echoCategoryPanels: CategoryPanel[] = [
   echoRoomListSettings,
   echoPhoneLayoutSettings,
   echoUpdateSettings,
+  echoFeedbackSettings,
 ];
