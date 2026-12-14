@@ -7,16 +7,12 @@
   import LinkButton from '#lib/ui/primitives/LinkButton.svelte';
   import SettingsRow from '#lib/ui/primitives/SettingsRow.svelte';
   import '#lib/ui/primitives/settings-row.css';
-  import { FEEDBACK_ISSUE_URL, FEEDBACK_MAIL_URL } from '../feedback.js';
+  import { FEEDBACK_HINT, FEEDBACK_ISSUE_URL, FEEDBACK_MAIL_URL } from '../feedback.js';
 </script>
 
 <section class="settings-form">
   <ul class="settings-rows">
-    <SettingsRow
-      id="echo-send-feedback"
-      title="Send feedback"
-      description="On iPhone, the quickest way is to take a screenshot in echo and choose Share Beta Feedback. Or email it, or open an issue on GitHub."
-    >
+    <SettingsRow id="echo-send-feedback" title="Send feedback" description={FEEDBACK_HINT}>
       <div class="echo-feedback-links">
         <LinkButton href={FEEDBACK_MAIL_URL} target="_blank" rel="noopener noreferrer" size="small">
           Email

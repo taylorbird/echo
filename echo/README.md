@@ -86,7 +86,8 @@ can live here instead.
   for settings that belong to no Sable page. Its "Room list" panel is
   `components/EchoSettings.svelte` (desktop only); its "Feedback" panel,
   `components/FeedbackSettings.svelte`, offers email or a new GitHub issue (`feedback.ts`) and
-  points iPhone testers at TestFlight's screenshot feedback.
+  points iPhone testers at TestFlight's screenshot feedback. The profile page has the same as a
+  "Send feedback" button and sheet (`components/ProfileFeedback.svelte`).
 - `row-spaces.ts`, `space-icons.svelte.ts`, `components/RoomSpaces.svelte` — in All chats, the
   avatar of each rail space a room or DM is in, as small circles on the edge of the row's avatar (a DM
   counts as in a space by `space-dms.ts`'s rule). On by default; Settings → echo → Room list turns it off.
@@ -210,6 +211,7 @@ body.sable-remote-theme {
 | `electron/src/preload.ts` | `echoRedirectScheme: ECHO_SCHEME` (`echo/electron/app.ts`) in the `sableElectron` bridge, and its import (two lines) |
 | `electron/package.mjs` | the builder config is `process.env.SABLE_BUILDER_CONFIG ?? …`: `build.sh` passes `echo/electron/electron-builder.echo.ts` |
 | `src/lib/auth/redirect.ts` | `nativeRedirectUri` returns `echoNativeRedirectUri(…)` (`echo/auth.ts`) first when there is one, and its import (three lines) |
+| `src/lib/features/sidebar/AccountManager.svelte` | `<EchoProfileFeedback />` (`echo/components/ProfileFeedback.svelte`) under the Settings button: "Send feedback" on the profile page, and its import (two lines) |
 | `src/lib/features/sidebar/RoomNav.svelte` | `<EchoRoomSpaces {room} />` (`echo/components/RoomSpaces.svelte`) after each row's avatar, in the expanded list only: its spaces on the avatar's edge |
 | `src/lib/features/sidebar/RoomNav.svelte` | `<EchoRoomRing {room} />` (`echo/components/RoomRing.svelte`) first in each row's badge lane (`.room-status`) |
 | `src/lib/config/runtime-config.ts` | `runtimeConfig` passes `config.json` through `echoRuntimeConfig` (`echo/push.ts`) before parsing, and its import (two lines): an echo iOS build pushes through echo's Sygnal under its own bundle ID |

@@ -46,6 +46,7 @@
   import { preferences, setPreference } from '#lib/settings/preferences.svelte.js';
   import { AccountDirectory } from './account-directory.svelte.js';
   import { scrollHint } from '#lib/ui/scroll-hint.js';
+  import EchoProfileFeedback from '../../../../echo/components/ProfileFeedback.svelte';
 
   const core = useCoreClient();
   const accountProfiles = new AccountDirectory(core);
@@ -225,6 +226,7 @@
     <Button variant="secondary" block onclick={() => void goto(resolve('settings'))}
       ><GearIcon aria-hidden="true" />{i18n.t('nav.settings')}</Button
     >
+    <EchoProfileFeedback />
   </div>
 
   <section class="account-list" aria-labelledby="account-list-title">
