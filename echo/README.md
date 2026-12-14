@@ -85,9 +85,12 @@ can live here instead.
 - `settings-category.ts` — echo's own category in the settings list, "echo" (`/settings/echo`),
   for settings that belong to no Sable page. Its "Room list" panel is
   `components/EchoSettings.svelte` (desktop only); its "Feedback" panel,
-  `components/FeedbackSettings.svelte`, offers email or a new GitHub issue (`feedback.ts`) and
-  points iPhone testers at TestFlight's screenshot feedback. The profile page has the same as a
-  "Send feedback" button and sheet (`components/ProfileFeedback.svelte`).
+  `components/FeedbackSettings.svelte`, holds echo's feedback form
+  (`components/FeedbackForm.svelte`). It posts to echo's feedback service
+  (`https://feedback.tbird.dev/v1/echo`, `feedback.ts`; a separate project), which files a
+  public GitHub issue and answers with its link; the form says so before anyone sends. Email
+  and a hand-written GitHub issue stay as fallbacks. The profile page has the same form in a
+  "Send feedback" sheet (`components/ProfileFeedback.svelte`).
 - `row-spaces.ts`, `space-icons.svelte.ts`, `components/RoomSpaces.svelte` — in All chats, the
   avatar of each rail space a room or DM is in, as small circles on the edge of the row's avatar (a DM
   counts as in a space by `space-dms.ts`'s rule). On by default; Settings → echo → Room list turns it off.
