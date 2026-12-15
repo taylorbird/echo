@@ -73,9 +73,10 @@ can live here instead.
   emoji and a "reacted to" preview, and with "show reactions as notifications" on a marker
   until you open the room (kept per account on this device). Fed by `core/reactions.rs`.
 - `core/` — echo's Rust in Sable's core, compiled into `crates/sable-core` with `#[path]`
-  modules: `reactions.rs` reports reactions to your messages from sync as `echo` core events;
-  `brand.rs` is the name servers see (sign-in, new devices, pushers): "echo", in every build,
-  and the OAuth `client_uri` for echo's sign-in schemes (see Identity and updates);
+  modules: `reactions.rs` reports reactions to your messages from sync, and those the event
+  cache decrypts later when their keys come, as `echo` core events, each with its age on the
+  server's clock; `brand.rs` is the name servers see (sign-in, new devices, pushers): "echo",
+  in every build, and the OAuth `client_uri` for echo's sign-in schemes (see Identity and updates);
   `receipts.rs` sends the main timeline's read receipts unthreaded, so a room you've read is
   read in echo too, as it is on the server and in other clients, and only when they move your
   receipt forward, as the SDK's timeline checks for its own.
