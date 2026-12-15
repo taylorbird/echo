@@ -35,6 +35,17 @@ Each entry: a `##` heading, then `- watch:` with backticked paths in Sable's tre
   native redirect is chosen or the template's `CFBundleURLTypes`.
 - watch: `src/lib/auth/redirect.ts` `src/lib/features/auth/flow/redirect-controller.svelte.ts` `src-tauri/ios-project.yml`
 
+## phone-read — a room under the phone's list doesn't mark messages read (2026-12-11)
+
+- What: on phones, going back from a room only opens the list over it, and the room stays
+  mounted. echo stops its timeline from sending read receipts while the list covers it
+  (`echo/mobile/covered.ts`, which reads the same drawer state `PhoneShell.svelte` shows the list from, hooked in
+  `TimelineList.svelte`).
+- Why: messages arriving in the room you had just left were marked read while you looked at
+  the list (#23).
+- Drop when: Sable unmounts the room behind its phone list, or gates reading on it.
+- watch: `src/lib/features/room/room-navigation.ts` `src/lib/features/room/timeline/TimelineList.svelte` `src/lib/features/room/timeline/TimelineReadReceipt.svelte`
+
 ## push — iOS push goes through echo's Sygnal (2026-11-20)
 
 - What: an echo iOS build rewrites `pushNotificationDetails` to echopg.tbird.dev and its

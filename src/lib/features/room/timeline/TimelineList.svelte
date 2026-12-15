@@ -14,6 +14,7 @@
     TimelineItemView,
   } from '#src/generated/protocol';
   import { i18n } from '#lib/i18n.js';
+  import { echoRoomCovered } from '../../../../../echo/mobile/covered.js';
   import { windowActivity } from '#lib/platform/window-activity.js';
   import type { RoomTimeline } from '#lib/rooms/timeline.svelte.js';
   import { preferences } from '#lib/settings/preferences.svelte.js';
@@ -204,7 +205,9 @@
   let switchingToUnread = false;
   let resumeTask: Promise<void> | null = null;
   let resumeFailed = $state(false);
-  let reading = $derived(active && page.state.settings === undefined);
+  let reading = $derived(
+    active && page.state.settings === undefined && !echoRoomCovered(page.state.mobileDrawer)
+  );
   const readRoomId = untrack(() => roomId);
   let readUpTo: string | null = null;
   let fullyReadAt: string | null = null;
