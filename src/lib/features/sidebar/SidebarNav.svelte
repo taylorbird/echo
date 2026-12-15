@@ -34,6 +34,7 @@
   import NavigationRail from './NavigationRail.svelte';
   import RoomNav from './RoomNav.svelte';
   import UserQuickTools from './UserQuickTools.svelte';
+  import { echoCountedOnRail } from '../../../../echo/unread.js';
   import {
     claimedRoomIds,
     isActiveSpace,
@@ -119,7 +120,9 @@
   );
   let entries = $derived(mergeSpaces(spaceSidebar.items, orderedSpaceIds));
   let homeRooms = $derived(
-    roomList.rooms.filter((room) => room.state === 'joined' && room.room_kind !== 'space')
+    roomList.rooms.filter(
+      (room) => room.state === 'joined' && room.room_kind !== 'space' && echoCountedOnRail(room)
+    )
   );
   let homeUnread = $derived(unreadCounts(homeRooms));
   let unspacedRooms = $derived(

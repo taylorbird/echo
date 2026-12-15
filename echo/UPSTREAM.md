@@ -46,6 +46,16 @@ Each entry: a `##` heading, then `- watch:` with backticked paths in Sable's tre
 - Drop when: Sable unmounts the room behind its phone list, or gates reading on it.
 - watch: `src/lib/features/room/room-navigation.ts` `src/lib/features/room/timeline/TimelineList.svelte` `src/lib/features/room/timeline/TimelineReadReceipt.svelte`
 
+## replaced-badge — replaced rooms don't light the rail's tiles (2026-12-15)
+
+- What: the Home and rooms-outside-spaces tile badges (desktop rail, phone drawer) skip replaced
+  (upgraded) rooms (`echoCountedOnRail`, `echo/unread.ts`, hooked in `SidebarNav.svelte`; used
+  in `echo/mobile/SpaceTiles.svelte`). "Mark as read" on those tiles skips them too.
+- Why: Sable's list leaves replaced rooms out (they show under "Replaced rooms"), but its tile
+  counts included them, so an old room's unread lit a tile whose list showed nothing unread.
+- Drop when: Sable's tile counts skip replaced rooms.
+- watch: `src/lib/features/sidebar/SidebarNav.svelte` `src/lib/features/sidebar/RoomNav.svelte`
+
 ## push — iOS push goes through echo's Sygnal (2026-11-20)
 
 - What: an echo iOS build rewrites `pushNotificationDetails` to echopg.tbird.dev and its
