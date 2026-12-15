@@ -27,6 +27,7 @@ export const echoSettingsCategories: SettingsCategory[] = sableTest()
         sections: [
           { id: 'echo-room-list', name: 'Room list' },
           { id: 'echo-updates', name: 'Updates' },
+          { id: 'echo-feedback', name: 'Feedback' },
         ],
         items: [],
       },

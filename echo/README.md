@@ -85,7 +85,13 @@ can live here instead.
   settings, under Notifications). Kept on this device.
 - `settings-category.ts` — echo's own category in the settings list, "echo" (`/settings/echo`),
   for settings that belong to no Sable page. Its "Room list" panel is
-  `components/EchoSettings.svelte` (desktop only).
+  `components/EchoSettings.svelte` (desktop only); its "Feedback" panel,
+  `components/FeedbackSettings.svelte`, holds echo's feedback form
+  (`components/FeedbackForm.svelte`). It posts to echo's feedback service
+  (`https://feedback.tbird.dev/v1/echo`, `feedback.ts`; a separate project), which files a
+  public GitHub issue and answers with its link; the form says so before anyone sends. Email
+  and a hand-written GitHub issue stay as fallbacks. The profile page has the same form in a
+  "Send feedback" sheet (`components/ProfileFeedback.svelte`).
 - `row-spaces.ts`, `space-icons.svelte.ts`, `components/RoomSpaces.svelte` — in All chats, the
   avatar of each rail space a room or DM is in, as small circles on the edge of the row's avatar (a DM
   counts as in a space by `space-dms.ts`'s rule). On by default; Settings → echo → Room list turns it off.
@@ -211,6 +217,7 @@ body.sable-remote-theme {
 | `src/lib/auth/redirect.ts` | `nativeRedirectUri` returns `echoNativeRedirectUri(…)` (`echo/auth.ts`) first when there is one, and its import (three lines) |
 | `src/lib/features/auth/flow/redirect-controller.svelte.ts` | `await echoSignInReady()` (`echo/auth.ts`) before the redirect is built, so the iPhone app's scheme is known, and its import (two lines) |
 | `src/lib/features/room/timeline/TimelineList.svelte` | `reading` also needs `!echoRoomCovered(page.state.mobileDrawer)` (`echo/mobile/covered.ts`): a room under the phone's list doesn't mark messages read; one statement, plus its import |
+| `src/lib/features/sidebar/AccountManager.svelte` | `<EchoProfileFeedback />` (`echo/components/ProfileFeedback.svelte`) under the Settings button: "Send feedback" on the profile page, and its import (two lines) |
 | `src/lib/features/sidebar/RoomNav.svelte` | `<EchoRoomSpaces {room} />` (`echo/components/RoomSpaces.svelte`) after each row's avatar, in the expanded list only: its spaces on the avatar's edge |
 | `src/lib/features/sidebar/RoomNav.svelte` | `<EchoRoomRing {room} />` (`echo/components/RoomRing.svelte`) first in each row's badge lane (`.room-status`) |
 | `src/lib/config/runtime-config.ts` | `runtimeConfig` passes `config.json` through `echoRuntimeConfig` (`echo/push.ts`) before parsing, and its import (two lines): an echo iOS build pushes through echo's Sygnal under its own bundle ID |
