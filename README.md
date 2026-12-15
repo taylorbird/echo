@@ -21,7 +21,13 @@ brew install --cask taylorbird/echo/echo
 
 (`brew trust` is needed on Homebrew 7 and later, which only loads casks from taps you trust.)
 
-echo updates itself, so you only install it once.
+You only install echo once. When a new version is out, a notice in the bottom-right corner of
+the window offers **Install**, then **Restart** (or it installs when you quit). To skip the
+notice, turn on **Update without asking** in Settings → echo → Updates. A Homebrew install
+updates the same way, so `brew upgrade` leaves it alone; `brew upgrade --cask --greedy echo`
+updates it through Homebrew instead.
+
+The iPhone beta updates through TestFlight.
 
 ## About this repo
 
