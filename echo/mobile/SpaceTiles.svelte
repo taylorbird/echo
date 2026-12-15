@@ -26,6 +26,7 @@
   import UnreadBadge from '#lib/ui/primitives/UnreadBadge.svelte';
   import PlaceBand from './PlaceBand.svelte';
   import { inSomeSpace } from './lists.js';
+  import { echoCountedOnRail } from '../unread.js';
   import type { Filter, Place } from './place.js';
 
   interface Props {
@@ -73,7 +74,9 @@
   let spaceUnread = $derived(spaceUnreadTotals(spaces, roomList.rooms, roomList.badgeUnreadFor));
   let homeUnread = $derived(
     roomList.rooms
-      .filter((room) => room.state === 'joined' && room.room_kind !== 'space')
+      .filter(
+        (room) => room.state === 'joined' && room.room_kind !== 'space' && echoCountedOnRail(room)
+      )
       .reduce((total, room) => addUnread(total, roomList.badgeUnreadFor(room)), {
         unread: 0,
         highlight: 0,
@@ -86,6 +89,7 @@
         (room) =>
           room.state === 'joined' &&
           room.room_kind !== 'space' &&
+          echoCountedOnRail(room) &&
           (room.is_direct || !inSomeSpace(roomList.rooms, room.room_id))
       )
       .reduce((total, room) => addUnread(total, roomList.badgeUnreadFor(room)), {

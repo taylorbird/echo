@@ -27,3 +27,14 @@ export function echoBadgeCounts(room: RoomListItemView): UnreadCount {
   }
   return { unread: room.unread, highlight: 0, notifying: 0, marked: room.counts.marked };
 }
+
+/**
+ * Whether a room adds to a rail tile's unread badge. Sable's list leaves
+ * replaced (upgraded) rooms out, showing them only under "Replaced rooms",
+ * but its tile badges counted them, so an old room's unread lit a tile whose
+ * list showed nothing unread. Hooked into SidebarNav.svelte; echo's phone
+ * tiles (mobile/SpaceTiles.svelte) use it too.
+ */
+export function echoCountedOnRail(room: Pick<RoomListItemView, 'is_tombstoned'>): boolean {
+  return !(echoActive() && room.is_tombstoned);
+}
