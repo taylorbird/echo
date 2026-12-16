@@ -1,7 +1,5 @@
-<!-- Notes for the release being cut; echo/release-electron.sh reads this. -->
+echo 1.9.0 adds a way to send feedback from inside the app, and fixes a few unread and reaction details.
 
-echo 1.8.0 fixes rooms that stayed unread after you read them, and marks voice rooms in the room list.
-
-- Rooms you've read now stay read. Before, a room could keep an unread count in echo even after you'd read it, while other apps showed it as read. Rooms already stuck that way clear the next time you open them.
-- Reading a room's main conversation also marks earlier thread replies in it as read, on every device and app.
-- Voice rooms show a phone icon in the room list.
+- Send feedback: open your profile, or Settings → echo → Feedback, write what's wrong or what you'd like, and press Send. It's posted publicly on echo's GitHub, so leave out names and anything private. Email still works too.
+- The "Rooms outside spaces" and Home tiles no longer show unread counts from old rooms that were upgraded to a new version.
+- Reactions to your messages that arrive before echo can read them now show up once they're decrypted, and the "just now" check no longer depends on your computer's clock.
