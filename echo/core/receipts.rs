@@ -14,6 +14,12 @@
 //! moves forward (matrix-sdk-ui `TimelineController::should_send_receipt`), so `moves_forward`
 //! does the same check here: a receipt at or before the one the room holds for you is not sent.
 //! Synapse ignores such a receipt anyway, but other servers might not.
+//!
+//! The count can also miss a receipt the server already has: the SDK counts from the last receipt
+//! it matched, and only a newer one from sync moves it. Sending the same receipt again changes
+//! nothing on the server, so nothing comes back and the room stays unread however often you open
+//! it. `mark_read` then also sends a `thread=main` receipt for the same event (`count_is_stuck`):
+//! the server keeps those apart, so it is new there, comes back through sync and is counted.
 
 use matrix_sdk::{
     Room,
@@ -21,7 +27,10 @@ use matrix_sdk::{
     ruma::{
         EventId, OwnedEventId,
         api::client::receipt::create_receipt::v3::ReceiptType,
-        events::receipt::{ReceiptThread, ReceiptType as StoredReceiptType},
+        events::{
+            fully_read::FullyReadEventContent,
+            receipt::{ReceiptThread, ReceiptType as StoredReceiptType},
+        },
     },
 };
 use matrix_sdk_ui::Timeline;
@@ -79,6 +88,26 @@ pub(crate) async fn moves_forward(
         .any(|held_event| place(held_event).is_some_and(|at| at >= target))
 }
 
+/// Whether the room still counts as unread although you had already read it up to `event_id`, its
+/// latest message: `held_back` says the room holds a receipt for it or a later event; otherwise
+/// the fully-read marker, which your other devices move too, is on it.
+async fn count_is_stuck(room: &Room, event_id: &EventId, held_back: bool) -> bool {
+    if room.num_unread_messages() == 0
+        && room.num_unread_notifications() == 0
+        && room.num_unread_mentions() == 0
+    {
+        return false;
+    }
+    held_back
+        || room
+            .account_data_static::<FullyReadEventContent>()
+            .await
+            .ok()
+            .flatten()
+            .and_then(|raw| raw.deserialize().ok())
+            .is_some_and(|marker| marker.content.event_id == event_id)
+}
+
 /// Sends the read receipt for `event_id`, then the fully-read marker when `fully_read` (main
 /// timeline only, as Sable did). On the main timeline the receipt is unthreaded; in a thread it is
 /// the timeline's own threaded receipt, and is not sent when it wouldn't move forward
@@ -97,11 +126,23 @@ pub(crate) async fn mark_read(
             .map(drop);
     };
     let room = timeline.room();
-    if moves_forward(room, &receipt_type, &event_id).await {
-        room.send_single_receipt(receipt_type, thread, event_id.clone())
+    let forward = moves_forward(room, &receipt_type, &event_id).await;
+    let stuck = fully_read && count_is_stuck(room, &event_id, !forward).await;
+    if forward {
+        room.send_single_receipt(receipt_type.clone(), thread, event_id.clone())
             .await?;
     } else {
         room.set_unread_flag(false).await?;
+    }
+    if stuck {
+        tracing::info!(forward, "the room was read but still counts as unread");
+        // Best effort: a failure here must not hold back the fully-read marker.
+        if let Err(error) = room
+            .send_single_receipt(receipt_type, ReceiptThread::Main, event_id.clone())
+            .await
+        {
+            tracing::warn!("the main-thread receipt for a stuck count failed: {error}");
+        }
     }
     if fully_read {
         timeline
@@ -239,5 +280,219 @@ mod tests {
 
         let sent = receipts_sent_for(event_id!("$one")).await;
         assert!(sent.is_empty(), "{sent:?}");
+    }
+
+    /// A room where Alice mentions you in `$mention`, starts a thread on `$root`, says `$last` and
+    /// then replies in the thread (`$reply`), with `receipts` synced afterwards.
+    async fn mentioned_room(
+        server: &MatrixMockServer,
+        receipts: &[(&EventId, &matrix_sdk::ruma::UserId, ReceiptThread)],
+    ) -> Room {
+        let client = server
+            .client_builder()
+            .on_builder(|builder| builder.with_threading_support(crate::session::THREADING_SUPPORT))
+            .build()
+            .await;
+        let me = client
+            .user_id()
+            .expect("the mock client is logged in")
+            .to_owned();
+        let room_id = room_id!("!stuck:example.org");
+        let factory = EventFactory::new().room(room_id).sender(*ALICE);
+        let rules = matrix_sdk::ruma::push::Ruleset::server_default(&me);
+        let joined = JoinedRoomBuilder::new(room_id)
+            .add_state_event(factory.member(&me))
+            .add_state_event(factory.default_power_levels())
+            .add_timeline_bulk([
+                factory
+                    .text_msg("hey")
+                    .mentions(matrix_sdk::ruma::events::Mentions::with_user_ids([
+                        me.clone()
+                    ]))
+                    .event_id(event_id!("$mention"))
+                    .into_raw(),
+                factory
+                    .text_msg("root")
+                    .event_id(event_id!("$root"))
+                    .into_raw(),
+                factory
+                    .text_msg("last")
+                    .event_id(event_id!("$last"))
+                    .into_raw(),
+                factory
+                    .text_msg("reply")
+                    .in_thread(event_id!("$root"), event_id!("$root"))
+                    .event_id(event_id!("$reply"))
+                    .into_raw(),
+            ]);
+        server.mock_room_state_encryption().plain().mount().await;
+        server
+            .mock_sync()
+            .ok_and_run(&client, |builder| {
+                builder.add_global_account_data(factory.push_rules(rules));
+                builder.add_joined_room(joined);
+            })
+            .await;
+        let mut content = factory.read_receipts();
+        for (event_id, user, thread) in receipts {
+            content = content.add(event_id, user, StoredReceiptType::Read, thread.clone());
+        }
+        server
+            .sync_room(
+                &client,
+                JoinedRoomBuilder::new(room_id).add_receipt(content.into_event()),
+            )
+            .await;
+        client.get_room(room_id).expect("the synced room")
+    }
+
+    /// Reads `room` up to `$last`, its latest main message, and returns each receipt's event and
+    /// thread (`None`: unthreaded).
+    async fn read_to_last(server: &MatrixMockServer, room: &Room) -> Vec<(String, Option<String>)> {
+        Mock::given(method("POST"))
+            .and(path_regex(r"/(receipt/m\.read/|read_markers$)"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
+            .mount(server.server())
+            .await;
+        let timeline = room.timeline().await.expect("a timeline");
+        mark_read(
+            &timeline,
+            ReceiptType::Read,
+            owned_event_id!("$last"),
+            None,
+            true,
+        )
+        .await
+        .expect("marking read succeeds");
+        server
+            .server()
+            .received_requests()
+            .await
+            .expect("wiremock records requests")
+            .iter()
+            .filter_map(|request| {
+                let (_, event_id) = request.url.path().split_once("/receipt/m.read/")?;
+                let body: serde_json::Value =
+                    serde_json::from_slice(&request.body).expect("a receipt body");
+                Some((
+                    event_id.to_owned(),
+                    body["thread_id"].as_str().map(ToOwned::to_owned),
+                ))
+            })
+            .collect()
+    }
+
+    fn me() -> &'static matrix_sdk::ruma::UserId {
+        matrix_sdk::ruma::user_id!("@example:localhost")
+    }
+
+    #[tokio::test]
+    async fn a_count_that_missed_your_receipt_gets_a_main_one_which_clears_it() {
+        let server = MatrixMockServer::new().await;
+        // The SDK holds this receipt but can't count from it: the room's count skips threads.
+        let room = mentioned_room(
+            &server,
+            &[(event_id!("$reply"), me(), ReceiptThread::Unthreaded)],
+        )
+        .await;
+        assert_eq!(room.num_unread_mentions(), 1);
+
+        let sent = read_to_last(&server, &room).await;
+        assert_eq!(sent, [("$last".to_owned(), Some("main".to_owned()))]);
+
+        let factory = EventFactory::new().room(room.room_id()).sender(*ALICE);
+        server
+            .sync_room(
+                &room.client(),
+                JoinedRoomBuilder::new(room.room_id()).add_receipt(
+                    factory
+                        .read_receipts()
+                        .add(
+                            event_id!("$last"),
+                            me(),
+                            StoredReceiptType::Read,
+                            ReceiptThread::Main,
+                        )
+                        .into_event(),
+                ),
+            )
+            .await;
+        assert_eq!(room.num_unread_messages(), 0);
+        assert_eq!(room.num_unread_mentions(), 0);
+    }
+
+    #[tokio::test]
+    async fn your_receipt_beside_a_threaded_one_is_missed_and_gets_a_main_one() {
+        let server = MatrixMockServer::new().await;
+        let room = mentioned_room(
+            &server,
+            &[
+                (
+                    event_id!("$last"),
+                    *ALICE,
+                    ReceiptThread::Thread(owned_event_id!("$root")),
+                ),
+                (event_id!("$last"), me(), ReceiptThread::Unthreaded),
+            ],
+        )
+        .await;
+        assert_eq!(room.num_unread_mentions(), 1);
+
+        let sent = read_to_last(&server, &room).await;
+        assert_eq!(sent, [("$last".to_owned(), Some("main".to_owned()))]);
+    }
+
+    #[tokio::test]
+    async fn a_receipt_that_never_arrived_is_told_by_the_fully_read_marker() {
+        let server = MatrixMockServer::new().await;
+        let room = mentioned_room(
+            &server,
+            &[(event_id!("$mention"), me(), ReceiptThread::Unthreaded)],
+        )
+        .await;
+        let factory = EventFactory::new().room(room.room_id()).sender(*ALICE);
+        server
+            .sync_room(
+                &room.client(),
+                JoinedRoomBuilder::new(room.room_id())
+                    .add_account_data(factory.fully_read(event_id!("$last"))),
+            )
+            .await;
+        assert_eq!(room.num_unread_messages(), 2);
+
+        let sent = read_to_last(&server, &room).await;
+        assert_eq!(
+            sent,
+            [
+                ("$last".to_owned(), None),
+                ("$last".to_owned(), Some("main".to_owned())),
+            ]
+        );
+    }
+
+    #[tokio::test]
+    async fn an_ordinary_read_sends_only_the_unthreaded_receipt() {
+        let server = MatrixMockServer::new().await;
+        let room = mentioned_room(
+            &server,
+            &[(event_id!("$mention"), me(), ReceiptThread::Unthreaded)],
+        )
+        .await;
+
+        let sent = read_to_last(&server, &room).await;
+        assert_eq!(sent, [("$last".to_owned(), None)]);
+    }
+
+    #[tokio::test]
+    async fn a_room_counted_as_read_sends_nothing_again() {
+        let server = MatrixMockServer::new().await;
+        let room = mentioned_room(
+            &server,
+            &[(event_id!("$last"), me(), ReceiptThread::Unthreaded)],
+        )
+        .await;
+        assert_eq!(room.num_unread_messages(), 0);
+
+        assert!(read_to_last(&server, &room).await.is_empty());
     }
 }
