@@ -136,8 +136,13 @@ pub(crate) async fn mark_read(
     }
     if stuck {
         tracing::info!(forward, "the room was read but still counts as unread");
-        room.send_single_receipt(receipt_type, ReceiptThread::Main, event_id.clone())
-            .await?;
+        // Best effort: a failure here must not hold back the fully-read marker.
+        if let Err(error) = room
+            .send_single_receipt(receipt_type, ReceiptThread::Main, event_id.clone())
+            .await
+        {
+            tracing::warn!("the main-thread receipt for a stuck count failed: {error}");
+        }
     }
     if fully_read {
         timeline
