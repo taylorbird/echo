@@ -12,7 +12,8 @@
 # It is passed in rather than written into the project, which is public. Xcode must be
 # signed in to that team: the first build registers the app IDs, the app group and the
 # device there (-allowProvisioningUpdates). The phone needs Developer Mode on
-# (Settings → Privacy & Security). Without a device name it takes the first paired iPhone.
+# (Settings → Privacy & Security). Without a device name it takes the first paired iPhone; an
+# iPad is picked by name (mise run echo:ios:device "<iPad name>").
 #
 # As in sim.sh, `tauri ios build --open` answers the Xcode project's "Build Rust Code" step,
 # with `open` shadowed so no Xcode window appears, and xcodebuild does the build.
@@ -46,17 +47,21 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$COMMON/target}"
 export CARGO_INCREMENTAL="${CARGO_INCREMENTAL:-0}"
 export CARGO_PROFILE_DEV_DEBUG="${CARGO_PROFILE_DEV_DEBUG:-0}"
 
-# A paired physical iPhone: by name, else the first one.
+# A paired physical iPhone or iPad by name, else the first iPhone.
 DEVICES="$(mktemp)"
 xcrun devicectl list devices --json-output "$DEVICES" >/dev/null
 UDID="$(jq -r --arg name "$NAME" '
 	[.result.devices[]
 	 | select(.hardwareProperties.reality == "physical")
-	 | select(.hardwareProperties.deviceType == "iPhone")
+	 | select(.hardwareProperties.deviceType as $type
+	   | if $name == "" then $type == "iPhone" else ($type == "iPhone" or $type == "iPad") end)
 	 | select($name == "" or .deviceProperties.name == $name)][0].hardwareProperties.udid // empty
 ' "$DEVICES")"
 rm -f "$DEVICES"
-[[ -n "$UDID" ]] || die "no paired iPhone${NAME:+ named '$NAME'}; connect it and trust this Mac"
+if [[ -z "$UDID" ]]; then
+	[[ -n "$NAME" ]] && die "no paired iPhone or iPad named '$NAME'; connect it and trust this Mac"
+	die "no paired iPhone; connect it and trust this Mac"
+fi
 
 SHIM="$(mktemp -d)"
 cat >"$SHIM/open" <<'EOF'

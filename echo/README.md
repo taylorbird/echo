@@ -269,8 +269,9 @@ body.sable-remote-theme {
 - `mise run echo:ios:build` — an unsigned debug build for the simulator (same runtime caveat;
   `echo:ios:sim --bundled` works around it).
 - `ECHO_IOS_TEAM=<team id> mise run echo:ios:device [name]` — the self-contained app on a
-  connected iPhone (the first paired one without a name), signed with your Apple Development
-  identity, installed and launched (`ios/device.sh`). The phone needs Developer Mode on. Xcode
+  connected iPhone (the first paired one without a name) or a named iPad, over USB or the local
+  network, signed with your Apple Development identity, installed and launched
+  (`ios/device.sh`). The device needs Developer Mode on and must stay unlocked. Xcode
   registers the app IDs and the device, but their capabilities must be turned on in the
   developer portal once: App Groups (`group.<bundle id>`), Data Protection (Complete Until First
   User Authentication), Communication Notifications and Push Notifications, on the app's ID and
