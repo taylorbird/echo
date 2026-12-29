@@ -540,6 +540,22 @@ const phoneDrawerOpen: View = {
   },
 };
 
+// A long press on a room in the phone's list (echo/mobile/RoomMenu.svelte).
+const phoneRoomMenu: View = {
+  name: 'room-menu',
+  open: async (page) => {
+    await roomList.open(page);
+    await page
+      .locator('.echo-m-room-link')
+      .first()
+      .dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true });
+    await expect(page.getByRole('menuitem', { name: 'Leave room' })).toBeVisible();
+  },
+  close: async (page) => {
+    await page.keyboard.press('Escape');
+  },
+};
+
 // The phone's list in the Work space, picked in the drawer, then back Home.
 const phoneSpace: View = {
   name: 'space',
@@ -674,6 +690,7 @@ for (const scheme of ['light', 'dark'] satisfies Scheme[]) {
       for (const view of [
         roomList,
         phoneDrawerOpen,
+        phoneRoomMenu,
         phoneSpace,
         phoneStripList,
         phoneStripSpace,

@@ -23,7 +23,9 @@ can live here instead.
   swipe from the left edge. With Settings → Appearance → "Spaces along the top"
   (`layout.svelte.ts`, `components/PhoneLayoutSettings.svelte`) they are a row under the
   title instead, on a dark header cut off from the list by a hard rule, with the glow pill
-  floating under the open place; the swipe still opens the drawer. The list is direct messages over rooms; the rail's sub-filters have
+  floating under the open place; the swipe still opens the drawer. A long press on a room opens
+  `RoomMenu.svelte`, a shorter version of Sable's room menu (read state, notifications,
+  settings, leave). The list is direct messages over rooms; the rail's sub-filters have
   no place on the phone for now (the chips were dropped 2026-11-04). Sable's bottom bar
   stays for search, inbox and account.
 - `ios/` — the iOS app: `prepare.mjs` writes echo's copy of Sable's Xcode template and icon
