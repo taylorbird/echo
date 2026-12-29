@@ -20,6 +20,9 @@
 //! nothing on the server, so nothing comes back and the room stays unread however often you open
 //! it. `mark_read` then also sends a `thread=main` receipt for the same event (`count_is_stuck`):
 //! the server keeps those apart, so it is new there, comes back through sync and is counted.
+//!
+//! Events the timeline doesn't show can notify too, so reading the last shown message covers the
+//! hidden ones after it, up to the first thread reply (`past_hidden_events`).
 
 use matrix_sdk::{
     Room,
@@ -33,6 +36,7 @@ use matrix_sdk::{
         },
     },
 };
+use matrix_sdk_common::serde_helpers::extract_thread_root;
 use matrix_sdk_ui::Timeline;
 
 /// The thread a read receipt for an event in `thread_root` (`None`: the main timeline) is for.
@@ -88,6 +92,40 @@ pub(crate) async fn moves_forward(
         .any(|held_event| place(held_event).is_some_and(|at| at >= target))
 }
 
+/// The event a receipt for `event_id` goes on. When `event_id` is the last one the timeline shows,
+/// that is the newest hidden event after it, but never past a thread reply: the receipt is
+/// unthreaded, so it would mark that reply read too. Otherwise it is `event_id`.
+async fn past_hidden_events(timeline: &Timeline, event_id: &EventId) -> OwnedEventId {
+    hidden_tail(timeline, event_id)
+        .await
+        .unwrap_or_else(|| event_id.to_owned())
+}
+
+async fn hidden_tail(timeline: &Timeline, event_id: &EventId) -> Option<OwnedEventId> {
+    // Taken before the items: a message arriving in between is then the last shown one, so it
+    // stays unread.
+    let latest = timeline.latest_event_id().await?;
+    let last_shown = timeline
+        .items()
+        .await
+        .iter()
+        .rev()
+        .find_map(|item| item.as_event()?.event_id().map(ToOwned::to_owned))?;
+    if last_shown != event_id || latest == event_id {
+        return None;
+    }
+    let (cache, _handles) = timeline.room().event_cache().await.ok()?;
+    let events = cache.events().await.ok()?;
+    let place = |id: &EventId| events.iter().position(|event| event.event_id() == Some(id));
+    // Up to `latest` only: the cache can hold a newer message the timeline hasn't shown yet.
+    events
+        .get(place(event_id)? + 1..=place(&latest)?)?
+        .iter()
+        .take_while(|event| extract_thread_root(event.raw()).is_none())
+        .filter_map(|event| event.event_id().map(ToOwned::to_owned))
+        .last()
+}
+
 /// Whether the room still counts as unread although you had already read it up to `event_id`, its
 /// latest message: `held_back` says the room holds a receipt for it or a later event; otherwise
 /// the fully-read marker, which your other devices move too, is on it.
@@ -109,7 +147,8 @@ async fn count_is_stuck(room: &Room, event_id: &EventId, held_back: bool) -> boo
 }
 
 /// Sends the read receipt for `event_id`, then the fully-read marker when `fully_read` (main
-/// timeline only, as Sable did). On the main timeline the receipt is unthreaded; in a thread it is
+/// timeline only, as Sable did). On the main timeline the receipt is unthreaded and covers hidden
+/// events after the last shown one (`past_hidden_events`); in a thread it is
 /// the timeline's own threaded receipt, and is not sent when it wouldn't move forward
 /// (`moves_forward`); the room's unread flag is cleared either way, as the SDK does.
 pub(crate) async fn mark_read(
@@ -126,10 +165,11 @@ pub(crate) async fn mark_read(
             .map(drop);
     };
     let room = timeline.room();
-    let forward = moves_forward(room, &receipt_type, &event_id).await;
+    let target = past_hidden_events(timeline, &event_id).await;
+    let forward = moves_forward(room, &receipt_type, &target).await;
     let stuck = fully_read && count_is_stuck(room, &event_id, !forward).await;
     if forward {
-        room.send_single_receipt(receipt_type.clone(), thread, event_id.clone())
+        room.send_single_receipt(receipt_type.clone(), thread, target.clone())
             .await?;
     } else {
         room.set_unread_flag(false).await?;
@@ -138,7 +178,7 @@ pub(crate) async fn mark_read(
         tracing::info!(forward, "the room was read but still counts as unread");
         // Best effort: a failure here must not hold back the fully-read marker.
         if let Err(error) = room
-            .send_single_receipt(receipt_type, ReceiptThread::Main, event_id.clone())
+            .send_single_receipt(receipt_type, ReceiptThread::Main, target)
             .await
         {
             tracing::warn!("the main-thread receipt for a stuck count failed: {error}");
@@ -349,16 +389,31 @@ mod tests {
     /// Reads `room` up to `$last`, its latest main message, and returns each receipt's event and
     /// thread (`None`: unthreaded).
     async fn read_to_last(server: &MatrixMockServer, room: &Room) -> Vec<(String, Option<String>)> {
+        read_to(server, room, event_id!("$last")).await
+    }
+
+    async fn read_to(
+        server: &MatrixMockServer,
+        room: &Room,
+        event_id: &EventId,
+    ) -> Vec<(String, Option<String>)> {
         Mock::given(method("POST"))
             .and(path_regex(r"/(receipt/m\.read/|read_markers$)"))
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
             .mount(server.server())
             .await;
-        let timeline = room.timeline().await.expect("a timeline");
+        let timeline = room
+            .timeline_builder()
+            .with_focus(matrix_sdk_ui::timeline::TimelineFocus::Live {
+                hide_threaded_events: true,
+            })
+            .build()
+            .await
+            .expect("a timeline");
         mark_read(
             &timeline,
             ReceiptType::Read,
-            owned_event_id!("$last"),
+            event_id.to_owned(),
             None,
             true,
         )
@@ -494,5 +549,63 @@ mod tests {
         assert_eq!(room.num_unread_messages(), 0);
 
         assert!(read_to_last(&server, &room).await.is_empty());
+    }
+
+    /// Syncs an event of a type the timeline doesn't show into `room`.
+    async fn sync_hidden_event(server: &MatrixMockServer, room: &Room) {
+        let hidden = matrix_sdk::ruma::serde::Raw::<
+            matrix_sdk::ruma::events::AnySyncTimelineEvent,
+        >::from_json_string(
+            serde_json::json!({
+                "type": "org.example.hidden",
+                "event_id": "$hidden",
+                "sender": "@alice:example.org",
+                "origin_server_ts": 9,
+                "content": {},
+            })
+            .to_string(),
+        )
+        .expect("a hidden event");
+        server
+            .sync_room(
+                &room.client(),
+                JoinedRoomBuilder::new(room.room_id()).add_timeline_event(hidden),
+            )
+            .await;
+    }
+
+    #[tokio::test]
+    async fn reading_the_last_shown_message_covers_the_hidden_events_after_it() {
+        let server = MatrixMockServer::new().await;
+        let room = room_with_receipt(&server, Some(StoredReceiptType::Read)).await;
+        sync_hidden_event(&server, &room).await;
+
+        let sent = read_to(&server, &room, event_id!("$three")).await;
+        assert_eq!(sent, [("$hidden".to_owned(), None)]);
+    }
+
+    #[tokio::test]
+    async fn reading_an_earlier_message_leaves_what_follows_unread() {
+        let server = MatrixMockServer::new().await;
+        let room = room_with_receipt(&server, None).await;
+        sync_hidden_event(&server, &room).await;
+
+        let sent = read_to(&server, &room, event_id!("$two")).await;
+        assert_eq!(sent, [("$two".to_owned(), None)]);
+    }
+
+    #[tokio::test]
+    async fn an_unread_thread_reply_is_not_read_with_the_hidden_events_after_it() {
+        let server = MatrixMockServer::new().await;
+        // Main timeline: `$last` is the last shown; `$reply`, in a thread, came after it.
+        let room = mentioned_room(
+            &server,
+            &[(event_id!("$mention"), me(), ReceiptThread::Unthreaded)],
+        )
+        .await;
+        sync_hidden_event(&server, &room).await;
+
+        let sent = read_to_last(&server, &room).await;
+        assert_eq!(sent, [("$last".to_owned(), None)]);
     }
 }
