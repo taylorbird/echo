@@ -22,7 +22,7 @@
 //! the server keeps those apart, so it is new there, comes back through sync and is counted.
 //!
 //! Events the timeline doesn't show can notify too, so reading the last shown message covers the
-//! hidden ones after it (`past_hidden_events`).
+//! hidden ones after it, up to the first thread reply (`past_hidden_events`).
 
 use matrix_sdk::{
     Room,
@@ -36,6 +36,7 @@ use matrix_sdk::{
         },
     },
 };
+use matrix_sdk_common::serde_helpers::extract_thread_root;
 use matrix_sdk_ui::Timeline;
 
 /// The thread a read receipt for an event in `thread_root` (`None`: the main timeline) is for.
@@ -91,21 +92,38 @@ pub(crate) async fn moves_forward(
         .any(|held_event| place(held_event).is_some_and(|at| at >= target))
 }
 
-/// The event a receipt for `event_id` goes on: the timeline's newest one, shown or not, when
-/// `event_id` is the last it shows; otherwise `event_id`.
+/// The event a receipt for `event_id` goes on. When `event_id` is the last one the timeline shows,
+/// that is the newest hidden event after it, but never past a thread reply: the receipt is
+/// unthreaded, so it would mark that reply read too. Otherwise it is `event_id`.
 async fn past_hidden_events(timeline: &Timeline, event_id: &EventId) -> OwnedEventId {
+    hidden_tail(timeline, event_id)
+        .await
+        .unwrap_or_else(|| event_id.to_owned())
+}
+
+async fn hidden_tail(timeline: &Timeline, event_id: &EventId) -> Option<OwnedEventId> {
     // Taken before the items: a message arriving in between is then the last shown one, so it
     // stays unread.
-    let latest = timeline.latest_event_id().await;
+    let latest = timeline.latest_event_id().await?;
     let last_shown = timeline
         .items()
         .await
         .iter()
         .rev()
-        .find_map(|item| item.as_event()?.event_id().map(ToOwned::to_owned));
-    latest
-        .filter(|_| last_shown.as_deref() == Some(event_id))
-        .unwrap_or_else(|| event_id.to_owned())
+        .find_map(|item| item.as_event()?.event_id().map(ToOwned::to_owned))?;
+    if last_shown != event_id || latest == event_id {
+        return None;
+    }
+    let (cache, _handles) = timeline.room().event_cache().await.ok()?;
+    let events = cache.events().await.ok()?;
+    let place = |id: &EventId| events.iter().position(|event| event.event_id() == Some(id));
+    // Up to `latest` only: the cache can hold a newer message the timeline hasn't shown yet.
+    events
+        .get(place(event_id)? + 1..=place(&latest)?)?
+        .iter()
+        .take_while(|event| extract_thread_root(event.raw()).is_none())
+        .filter_map(|event| event.event_id().map(ToOwned::to_owned))
+        .last()
 }
 
 /// Whether the room still counts as unread although you had already read it up to `event_id`, its
@@ -384,7 +402,14 @@ mod tests {
             .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({})))
             .mount(server.server())
             .await;
-        let timeline = room.timeline().await.expect("a timeline");
+        let timeline = room
+            .timeline_builder()
+            .with_focus(matrix_sdk_ui::timeline::TimelineFocus::Live {
+                hide_threaded_events: true,
+            })
+            .build()
+            .await
+            .expect("a timeline");
         mark_read(
             &timeline,
             ReceiptType::Read,
@@ -567,5 +592,20 @@ mod tests {
 
         let sent = read_to(&server, &room, event_id!("$two")).await;
         assert_eq!(sent, [("$two".to_owned(), None)]);
+    }
+
+    #[tokio::test]
+    async fn an_unread_thread_reply_is_not_read_with_the_hidden_events_after_it() {
+        let server = MatrixMockServer::new().await;
+        // Main timeline: `$last` is the last shown; `$reply`, in a thread, came after it.
+        let room = mentioned_room(
+            &server,
+            &[(event_id!("$mention"), me(), ReceiptThread::Unthreaded)],
+        )
+        .await;
+        sync_hidden_event(&server, &room).await;
+
+        let sent = read_to_last(&server, &room).await;
+        assert_eq!(sent, [("$last".to_owned(), None)]);
     }
 }

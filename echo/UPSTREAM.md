@@ -61,7 +61,8 @@ Each entry: a `##` heading, then `- watch:` with backticked paths in Sable's tre
 - What: the Inbox lists, and "mark as read" clears, rooms with a notification but no unread
   message (`inbox.ts`, `nav-rooms.ts`; Sable's af498cf8e taken early). Reading the last shown
   message also covers hidden events after it (`past_hidden_events` in `echo/core/receipts.rs`,
-  after Sable's 312461859, adapted to echo's unthreaded receipt).
+  after Sable's 312461859). echo's receipt is unthreaded, so it stops before a thread reply,
+  which it would otherwise mark read.
 - Why: the Dock and the bell counted notifications that no room or Inbox row showed (#26).
 - Drop when: Sable is merged past both commits. Take its `inbox.ts` and `nav-rooms.ts`; drop
   `past_hidden_events` only together with the receipts entry above.
