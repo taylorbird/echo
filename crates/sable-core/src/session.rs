@@ -480,7 +480,7 @@ pub(crate) async fn repair_room_key_sharing(client: &Client) -> Result<(), CoreE
 enum ClientRole {
     Account,
     /// Opened beside the account's own client, possibly in another process, so
-    /// it leaves keys, backups and cross-signing to that one.
+    /// it leaves the shared caches, backups and cross-signing to that one.
     #[cfg(not(target_family = "wasm"))]
     Notification,
 }
@@ -503,11 +503,7 @@ impl ClientRole {
     const fn encryption_settings(self) -> EncryptionSettings {
         let account = self.is_account();
         EncryptionSettings {
-            backup_download_strategy: if account {
-                BackupDownloadStrategy::AfterDecryptionFailure
-            } else {
-                BackupDownloadStrategy::Manual
-            },
+            backup_download_strategy: BackupDownloadStrategy::AfterDecryptionFailure,
             auto_enable_cross_signing: account,
             auto_enable_backups: account,
         }
@@ -563,17 +559,31 @@ async fn build_account_client(
         let cache = store
             .clone()
             .path(std::path::Path::new(store_id).join("cache"));
-        let (state, event_cache, media, crypto) = futures_util::try_join!(
+        // The iOS extension taking the event cache's lock keeps the app from opening a room, or
+        // makes it reload the open ones, so a notification client keeps its caches in memory.
+        let caches = async {
+            if role.is_account() {
+                futures_util::try_join!(
+                    matrix_sdk::SqliteEventCacheStore::open_with_config(&cache),
+                    matrix_sdk::SqliteMediaStore::open_with_config(&cache),
+                )
+                .map(Some)
+            } else {
+                Ok(None)
+            }
+        };
+        let (state, crypto, caches) = futures_util::try_join!(
             matrix_sdk::SqliteStateStore::open_with_config(&store),
-            matrix_sdk::SqliteEventCacheStore::open_with_config(&cache),
-            matrix_sdk::SqliteMediaStore::open_with_config(&cache),
             matrix_sdk::SqliteCryptoStore::open_with_config(&store),
+            caches,
         )?;
         let config = matrix_sdk_base::store::StoreConfig::new(lock.clone())
             .state_store(state)
-            .event_cache_store(event_cache)
-            .media_store(media)
             .crypto_store(crypto);
+        let config = match caches {
+            Some((event_cache, media)) => config.event_cache_store(event_cache).media_store(media),
+            None => config,
+        };
         let base = std::sync::Arc::new(matrix_sdk_base::BaseClient::new(
             config,
             THREADING_SUPPORT,
@@ -1041,6 +1051,26 @@ mod tests {
             client.decryption_settings().sender_device_trust_requirement,
             TrustRequirement::Untrusted
         ));
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    #[tokio::test]
+    async fn only_account_clients_open_the_shared_caches() {
+        let store = tempfile::tempdir().unwrap();
+        let store_id = store.path().to_str().unwrap();
+        let build = |role| {
+            build_account_client(
+                matrix_sdk::Client::builder().homeserver_url("https://example.org"),
+                store_id,
+                role,
+                true,
+            )
+        };
+
+        drop(build(super::ClientRole::Notification).await.unwrap());
+        assert!(!store.path().join("cache").exists());
+        drop(build(super::ClientRole::Account).await.unwrap());
+        assert!(store.path().join("cache").exists());
     }
 
     #[tokio::test]

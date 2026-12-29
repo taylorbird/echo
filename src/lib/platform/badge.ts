@@ -1,6 +1,6 @@
 import { invoke, isTauri } from '@tauri-apps/api/core';
 
-export type BadgeStrategy = 'tauri-window' | 'tauri-tray' | 'web-app-badge' | 'none';
+export type BadgeStrategy = 'tauri-window' | 'tauri-tray' | 'tauri-ios' | 'web-app-badge' | 'none';
 
 export function pickBadgeStrategy(
   runningInTauri: boolean,
@@ -8,7 +8,9 @@ export function pickBadgeStrategy(
   hasWebBadge: boolean
 ): BadgeStrategy {
   if (runningInTauri) {
-    if (os === 'android' || os === 'ios') return 'none';
+    if (os === 'ios') return 'tauri-ios';
+    // Android's badge follows its notifications.
+    if (os === 'android') return 'none';
     return os === 'linux' ? 'tauri-tray' : 'tauri-window';
   }
   return hasWebBadge ? 'web-app-badge' : 'none';
@@ -28,7 +30,9 @@ export async function setUnreadBadge(count: number): Promise<void> {
   const strategy = pickBadgeStrategy(true, type(), false);
 
   try {
-    if (strategy === 'tauri-tray') {
+    if (strategy === 'tauri-ios') {
+      await invoke('set_badge_count', { count: value ?? 0 });
+    } else if (strategy === 'tauri-tray') {
       await invoke('set_tray_unread', { unread: value !== null });
     } else if (strategy === 'tauri-window') {
       const { getCurrentWindow } = await import('@tauri-apps/api/window');
