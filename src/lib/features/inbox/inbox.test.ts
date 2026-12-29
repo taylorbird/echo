@@ -87,11 +87,15 @@ test('a room the badge counts but the list does not show is unlisted', () => {
     room({ room_id: '!listed', is_direct: true, unread: 1, notifying: 1 }),
     room({ room_id: '!stale', is_direct: true, unread: 2, notifying: 2 }),
     room({ room_id: '!quiet-room', unread: 7, notifying: 7 }),
+    room({ room_id: '!renamed', is_direct: true, notifying: 1 }),
   ];
 
   expect(
     unlistedNotifications(rooms, 'all', badgeFor, ['!listed']).map((each) => each.room_id)
-  ).toEqual(['!stale']);
+  ).toEqual(['!stale', '!renamed']);
+  expect(
+    unlistedNotifications(rooms, 'direct', badgeFor, ['!listed']).map((each) => each.room_id)
+  ).toEqual(['!stale', '!renamed']);
   expect(unlistedNotifications(rooms, 'mentions', badgeFor, [])).toEqual([]);
 });
 
