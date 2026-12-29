@@ -68,6 +68,19 @@ Each entry: a `##` heading, then `- watch:` with backticked paths in Sable's tre
   `past_hidden_events` only together with the receipts entry above.
 - watch: `src/lib/features/inbox/inbox.ts` `src/lib/features/sidebar/nav-rooms.ts` `crates/sable-core/src/api/timeline.rs`
 
+## iphone-notifications — Sable's push fixes taken early, and retried loads (2026-12-29)
+
+- What, from Sable: a room keeps its live messages when a notified one can't be loaded
+  (38f952300, whole); a notification client keeps its caches in memory (2596b6af1, adapted)
+  and fetches missing keys from the backup (0172ac633, adapted); the app sets the iOS icon
+  badge (from 8c27b94a9) and again when it comes back (cc063ca39).
+- What, echo's own: a failed room open or page load is logged and retried (`echo/retry.ts`).
+- Why: #1, #2 and #3. The extension shared the app's event cache and its lock; when the app
+  can't take that lock in about a second the SDK fails the room open.
+- Drop when: Sable is merged past those commits: take its version of each file. Keep
+  `echoRetry` only if Sable still shows the error at the first failure.
+- watch: `crates/sable-core/src/session.rs` `src/lib/platform/badge.ts` `src/lib/rooms/timeline.svelte.ts` `src-tauri/src/ios.rs`
+
 ## push — iOS push goes through echo's Sygnal (2026-11-20)
 
 - What: an echo iOS build rewrites `pushNotificationDetails` to echopg.tbird.dev and its

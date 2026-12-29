@@ -372,6 +372,11 @@
     void setUnreadBadge(notifyingTotal);
   });
 
+  // A push sets the iOS badge while the app is away.
+  function reapplyBadge(): void {
+    if (document.visibilityState === 'visible') void setUnreadBadge(notifyingTotal);
+  }
+
   let answeredCallRoom = $state<string | null>(null);
 
   $effect(() => {
@@ -1049,7 +1054,7 @@
   });
 </script>
 
-<svelte:document onclick={onClick} onauxclick={onClick} />
+<svelte:document onclick={onClick} onauxclick={onClick} onvisibilitychange={reapplyBadge} />
 
 {#if core.status === 'ready'}
   {#key core.accountRevision}

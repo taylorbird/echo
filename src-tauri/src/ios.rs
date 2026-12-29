@@ -348,3 +348,28 @@ pub fn haptic_feedback(app: tauri::AppHandle, strong: bool) -> Result<(), String
     })
     .map_err(|error| error.to_string())
 }
+
+#[tauri::command]
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "tauri extracts command arguments by value"
+)]
+pub(crate) fn set_badge_count(app: tauri::AppHandle, count: isize) -> Result<(), String> {
+    app.run_on_main_thread(move || {
+        let Some(class) = AnyClass::get(c"UNUserNotificationCenter") else {
+            return;
+        };
+        let done = RcBlock::new(|error: *mut AnyObject| {
+            if !error.is_null() {
+                log::warn!("setting the badge count failed");
+            }
+        });
+        // SAFETY: +currentNotificationCenter returns the non-nil singleton, and
+        // setBadgeCount:withCompletionHandler: (iOS 16) copies its (NSError *) block.
+        unsafe {
+            let center: &AnyObject = msg_send![class, currentNotificationCenter];
+            let _: () = msg_send![center, setBadgeCount: count, withCompletionHandler: &*done];
+        }
+    })
+    .map_err(|error| error.to_string())
+}

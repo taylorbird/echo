@@ -9,6 +9,7 @@ import type {
 import { applyDiffs } from '#src/transport';
 
 import type { CoreClient } from '#lib/core/client.svelte.js';
+import { echoRetry } from '../../../echo/retry.js';
 
 export type BackwardPaginationState = 'idle' | 'loading' | 'end';
 export type ForwardPaginationState = 'idle' | 'loading' | 'end';
@@ -265,7 +266,10 @@ export class RoomTimeline {
       generation === this.paginationGeneration;
     this[state] = 'loading';
     try {
-      const response = await this.core.rpc.timeline.paginate({ subscription, direction, count });
+      const response = await echoRetry(
+        () => this.core.rpc.timeline.paginate({ subscription, direction, count }),
+        current
+      );
       if (current()) {
         this.error = null;
         this[state] = response.reached_end ? 'end' : 'idle';
@@ -386,11 +390,15 @@ export class RoomTimeline {
       response =
         mode.kind === 'unread'
           ? await this.subscribeUnreadContext(roomId, mode.eventId, hiddenEvents, session, pending)
-          : await this.core.rpc.timeline.subscribe({
-              room_id: roomId,
-              focus: focusFor(mode),
-              hidden_events: hiddenEvents,
-            });
+          : await echoRetry(
+              () =>
+                this.core.rpc.timeline.subscribe({
+                  room_id: roomId,
+                  focus: focusFor(mode),
+                  hidden_events: hiddenEvents,
+                }),
+              () => session === this.session
+            );
       const snapshot = response.items;
       const loaded = (eventId: string) => snapshot.some((item) => item.event_id === eventId);
       let eventId: string | null = null;
@@ -407,21 +415,27 @@ export class RoomTimeline {
         eventId = marker !== null && !loaded(marker) ? marker : null;
       }
       if (session === this.session && eventId !== null) {
-        await this.core.rpc.timeline.unsubscribe({ subscription: response.subscription });
-        if (session !== this.session) {
-          stopEvents();
-          return;
-        }
-        pending.length = 0;
+        const live = response;
         this.mode = { kind: 'unread', eventId };
         this.readMarkerEventId = eventId;
-        response = await this.subscribeUnreadContext(
-          roomId,
-          eventId,
-          hiddenEvents,
-          session,
-          pending
-        );
+        try {
+          response = await this.subscribeUnreadContext(
+            roomId,
+            eventId,
+            hiddenEvents,
+            session,
+            pending,
+            live
+          );
+        } finally {
+          if (response !== live || session !== this.session) {
+            await this.core.rpc.timeline
+              .unsubscribe({ subscription: live.subscription })
+              .catch((error: unknown) => {
+                console.debug('[sable timeline] live timeline not unsubscribed', error);
+              });
+          }
+        }
       }
     } catch (error) {
       stopEvents();
@@ -464,7 +478,8 @@ export class RoomTimeline {
     eventId: string,
     hiddenEvents: boolean,
     session: number,
-    pending: unknown[]
+    pending: unknown[],
+    live?: RpcResult<Rpc['timeline']['subscribe']>
   ): Promise<RpcResult<Rpc['timeline']['subscribe']>> {
     try {
       return await this.core.rpc.timeline.subscribe({
@@ -474,13 +489,18 @@ export class RoomTimeline {
       });
     } catch (error) {
       if (session !== this.session) throw error;
-      pending.length = 0;
       this.mode = { kind: 'live' };
-      return this.core.rpc.timeline.subscribe({
-        room_id: roomId,
-        focus: { kind: 'live' },
-        hidden_events: hiddenEvents,
-      });
+      if (live) return live;
+      pending.length = 0;
+      return echoRetry(
+        () =>
+          this.core.rpc.timeline.subscribe({
+            room_id: roomId,
+            focus: { kind: 'live' },
+            hidden_events: hiddenEvents,
+          }),
+        () => session === this.session
+      );
     }
   }
 }

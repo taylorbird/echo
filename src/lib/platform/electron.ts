@@ -22,6 +22,7 @@ export interface ElectronBridge {
   platform: string;
   applyWindowSettings(settings: DesktopWindowSettings): Promise<DesktopWindowState | null>;
   minimizeWindow(): void;
+  showWindow(): void;
   toggleMaximizeWindow(): void;
   closeWindow(): void;
   isWindowMaximized(): Promise<boolean>;
