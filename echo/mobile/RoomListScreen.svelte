@@ -1,7 +1,8 @@
 <!-- echo's room list on a phone (PhoneShell.svelte's first screen). The rows are
      echo's (echo/design/SPEC.md §4.3–4.4): a round avatar, the name with its
      kind glyph and the time, a "Sender: text" line in the sender's colour, and
-     the desktop's badge ring (components/RoomRing.svelte).
+     the desktop's badge ring (components/RoomRing.svelte). A long press opens
+     the room's menu (RoomMenu.svelte).
 
      Where to look works as on the desktop: a place, Home or a space, picked
      from the desktop rail's places (SpaceTiles.svelte). By default they are in
@@ -44,6 +45,7 @@
   import RoomIcon from '#lib/ui/primitives/RoomIcon.svelte';
   import TypingDots from '#lib/ui/primitives/TypingDots.svelte';
   import UnreadBadge from '#lib/ui/primitives/UnreadBadge.svelte';
+  import { longPress, mouseContextMenu } from '#lib/ui/long-press.svelte.js';
   import { whenVisible } from '#lib/ui/when-visible.js';
   import EchoRoomPreview from '../components/RoomPreview.svelte';
   import EchoRoomRing from '../components/RoomRing.svelte';
@@ -51,6 +53,7 @@
   import { FILTERS } from './filters.js';
   import { filterSections, inSomeSpace } from './lists.js';
   import { phoneLayout } from './layout.svelte.js';
+  import RoomMenu from './RoomMenu.svelte';
   import { readPlace, samePlace, writePlace, type Filter, type Place } from './place.js';
   import SpaceDrawer from './SpaceDrawer.svelte';
   import SpaceTiles from './SpaceTiles.svelte';
@@ -194,6 +197,18 @@
     if (counts.highlight > 0) return i18n.t('nav.unreadMentions', { count: counts.highlight });
     if (counts.unread > 0) return i18n.t('nav.unreadMessages', { count: counts.unread });
     return i18n.t('nav.markedUnread');
+  }
+
+  // A long press on a row opens its menu (RoomMenu.svelte).
+  let menuRoomId = $state<string | null>(null);
+  let menuOpen = $state(false);
+
+  function openMenu(event: MouseEvent, room: RoomListItemView): void {
+    event.preventDefault();
+    gesture = null;
+    pull = null;
+    menuRoomId = room.room_id;
+    menuOpen = true;
   }
 
   // The space drawer, and the swipe from the left edge that pulls it open. A
@@ -371,6 +386,15 @@
             <a
               class="echo-m-room-link"
               href={target}
+              draggable="false"
+              oncontextmenu={mouseContextMenu((event) => {
+                openMenu(event, room);
+              })}
+              {@attach longPress({
+                onPress: (event) => {
+                  openMenu(event, room);
+                },
+              })}
               onclick={(event) => {
                 open(event, target);
               }}
@@ -424,3 +448,5 @@
   onFilter={pickFilter}
   onOpenRoom={openRoom}
 />
+
+<RoomMenu room={roomList.byId(menuRoomId) ?? null} bind:open={menuOpen} />

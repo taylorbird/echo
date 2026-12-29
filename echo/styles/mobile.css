@@ -830,6 +830,22 @@
     padding: 0 1rem 0 0.875rem;
     -webkit-tap-highlight-color: transparent;
     text-decoration: none;
+
+    /* A long press is the room's menu, not iOS's link preview or selection. */
+    -webkit-touch-callout: none;
+    user-select: none;
+  }
+
+  /* The room's name over its long-press menu (echo/mobile/RoomMenu.svelte). */
+  .echo-m-menu-title {
+    color: var(--echo-text-2);
+    font-size: 0.875rem;
+    font-weight: 600;
+    margin: 0;
+    overflow: hidden;
+    padding: 0.25rem 1rem 0.5rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .echo-m-room-link:active {
