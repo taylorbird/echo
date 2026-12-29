@@ -1,3 +1,4 @@
-echo 1.9.1 fixes rooms that stay unread after you've read them.
+echo 1.9.2 fixes notification counts you couldn't find or clear.
 
-- A room you'd already read, on this computer or another device, could keep its unread badge or "@" however often you opened it. Opening it now clears the badge.
+- The Dock could show a number with nothing in the room list or Inbox to explain it, for example after someone changed their name. The Inbox now lists those rooms, and "Mark all as read" clears them.
+- Reading a room to the end now also clears notifications from events the room doesn't show.
