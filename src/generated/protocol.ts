@@ -1516,6 +1516,28 @@ export type SenderCosmeticsView = {
 	space_avatar_url: string | null,
 };
 
+export type ServerInfoLinkView = {
+	name: string,
+	url: string,
+	/**
+	 *  Where the link really leads: a web address's host (in Punycode, so look-alike letters
+	 *  show), an email address or a Matrix ID.
+	 */
+	destination: string,
+	/**  An `mxc:` URI. */
+	icon: string | null,
+	description: string | null,
+};
+
+export type ServerInfoView = {
+	/**  Your homeserver's name, the domain of your Matrix ID. */
+	server: string,
+	/**  Sanitised. */
+	html: string | null,
+	links: ServerInfoLinkView[],
+	updated_ts: number | null,
+};
+
 export type SessionInfo = {
 	account_id: string,
 	user_id: string,
@@ -3030,6 +3052,10 @@ export type Rpc = {
 	urls: string[],
 }) => Promise<null>;
     knownRooms: (params?: Record<string, never>) => Promise<string[]>;
+    serverInfo: (params: {
+	/**  Only the kept copy, without asking the server. */
+	cached: boolean,
+}) => Promise<ServerInfoView | null>;
   };
   spaces: {
     add: (params: {
@@ -3497,6 +3523,7 @@ export type RpcMethods = {
   'session.integration_manager_terms': Rpc['session']['integrationManagerTerms'];
   'session.accept_integration_manager_terms': Rpc['session']['acceptIntegrationManagerTerms'];
   'session.known_rooms': Rpc['session']['knownRooms'];
+  'session.server_info': Rpc['session']['serverInfo'];
   'spaces.add': Rpc['spaces']['add'];
   'spaces.set_child_order': Rpc['spaces']['setChildOrder'];
   'spaces.set_child_suggested': Rpc['spaces']['setChildSuggested'];
@@ -3829,6 +3856,7 @@ export function createRpc(call: RpcCall): Rpc {
       integrationManagerTerms: (params = {}) => call('session.integration_manager_terms', params) as ReturnType<Rpc['session']['integrationManagerTerms']>,
       acceptIntegrationManagerTerms: (params) => call('session.accept_integration_manager_terms', params) as ReturnType<Rpc['session']['acceptIntegrationManagerTerms']>,
       knownRooms: (params = {}) => call('session.known_rooms', params) as ReturnType<Rpc['session']['knownRooms']>,
+      serverInfo: (params) => call('session.server_info', params) as ReturnType<Rpc['session']['serverInfo']>,
     },
     spaces: {
       add: (params) => call('spaces.add', params) as ReturnType<Rpc['spaces']['add']>,

@@ -26,6 +26,7 @@ export const echoSettingsCategories: SettingsCategory[] = sableTest()
         icon: EchoMark,
         sections: [
           { id: 'echo-room-list', name: 'Room list' },
+          { id: 'echo-home', name: 'Home' },
           { id: 'echo-updates', name: 'Updates' },
           { id: 'echo-feedback', name: 'Feedback' },
         ],

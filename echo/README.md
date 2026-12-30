@@ -79,6 +79,9 @@ can live here instead.
   cache decrypts later when their keys come, as `echo` core events, each with its age on the
   server's clock; `brand.rs` is the name servers see (sign-in, new devices, pushers): "echo",
   in every build, and the OAuth `client_uri` for echo's sign-in schemes (see Identity and updates);
+  `server_info.rs` fetches and cleans your homeserver's own page (MSC4079), which
+  `components/ServerInfo.svelte` shows in the desktop's empty pane, unless Settings → echo →
+  "Show your server's page" is off (`server-info.svelte.ts`);
   `receipts.rs` sends the main timeline's read receipts unthreaded, so a room you've read is
   read in echo too, as it is on the server and in other clients, and only when they move your
   receipt forward, as the SDK's timeline checks for its own.
@@ -237,6 +240,7 @@ body.sable-remote-theme {
 | `crates/sable-core/src/lib.rs` | `#[path = "../../../echo/core/reactions.rs"] mod echo_reactions;` (two lines) |
 | `crates/sable-core/src/accounts.rs` | `self.echo_watch_reactions(&client, generation);` with Sable's other watchers |
 | `crates/sable-core/src/lib.rs` | `#[path = "../../../echo/core/receipts.rs"] mod echo_receipts;` (two lines) |
+| `crates/sable-core/src/lib.rs`, `crates/sable-core/src/api/session.rs` | `#[path = "../../../echo/core/server_info.rs"] mod echo_server_info;` (two lines), and `server_info` with its `ServerInfoParams` import in the `session` calls (two lines): `core.rpc.session.serverInfo` |
 | `crates/sable-core/src/api/timeline.rs` | `MarkReadParams` sends its receipt through `echo_receipts::mark_read` (`echo/core/receipts.rs`), one line in place of five: the main timeline's read receipt is unthreaded, not `thread=main`, so echo's unread counts agree with the server and other clients. Its tests (`messages.rs`, `sdk_timeline_tests.rs`) expect an unthreaded receipt for main-timeline reads (four lines) |
 | `crates/sable-core/src/protocol.rs` | a `CoreEvent::Echo { event }` variant carrying echo's own JSON events (five lines; `src/generated/protocol.ts` regenerated with `mise run generate:types`) |
 | `vitest.config.ts` | `'echo/**/*.test.ts'` in the node project's `include`, so echo's unit tests run |

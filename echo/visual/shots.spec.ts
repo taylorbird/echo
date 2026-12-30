@@ -1,10 +1,13 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:https';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { LOGIN_PASSWORD, LOGIN_USERNAME } from '../../tests/e2e/fixtures/loginAccount';
 import { COLD_BOOT_TIMEOUT } from '../../tests/e2e/pages/AppShell';
 import { AuthFlow } from '../../tests/e2e/pages/AuthFlow';
-import { OUT_DIR, SKIPPED_PATH, readState, type ShotsState } from './state';
+import { OUT_DIR, SERVER_PAGE_PORT, SKIPPED_PATH, readState, type ShotsState } from './state';
 
 type Scheme = 'light' | 'dark';
 type View = {
@@ -36,6 +39,53 @@ async function holdReadState(context: BrowserContext): Promise<void> {
   await context.route(/\/_matrix\/client\/[^/]+\/rooms\/[^/]+\/(receipt\/|read_markers)/, (route) =>
     route.fulfill({ status: 200, contentType: 'application/json', body: '{}' })
   );
+}
+
+// The homeserver's own page (MSC4079, echo/components/ServerInfo.svelte), which the
+// throwaway homeserver doesn't publish. The app's core fetches it from a worker, out of
+// reach of `context.route`, so this is a real HTTPS server: playwright.config.ts points the
+// homeserver's name at it, in Chromium only.
+async function serverPage(): Promise<() => void> {
+  const folder = await mkdtemp(join(tmpdir(), 'echo-shots-'));
+  const [key, cert] = [join(folder, 'key.pem'), join(folder, 'cert.pem')];
+  execFileSync(
+    'openssl',
+    [
+      ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1'],
+      ...['-subj', '/CN=test.local', '-keyout', key, '-out', cert],
+    ],
+    { stdio: 'ignore' }
+  );
+  const html =
+    '<p>Welcome! The server moves to <b>new hardware on Saturday</b>, 10:00 to 11:00.</p>' +
+    '<p>Bring friends: ask on <a href="https://example.org/invites">the invites page</a>.</p>';
+  const body = JSON.stringify({
+    'org.matrix.msc4079.server_info': {
+      'm.text': [{ mimetype: 'text/html', body: html }],
+      links: [
+        { name: 'Status', url: 'https://status.example.org', description: 'Is it just me?' },
+        { name: 'Donate', url: 'https://example.org/donate' },
+        { name: 'Help room', url: 'matrix:r/help:example.org' },
+        { name: 'Email the admins', url: 'mailto:admins@example.org' },
+      ],
+      updated_ts: Date.UTC(2026, 11, 29, 12),
+    },
+  });
+  const server = createServer(
+    { key: await readFile(key), cert: await readFile(cert) },
+    (_request, response) => {
+      response.writeHead(200, {
+        'content-type': 'application/json',
+        'access-control-allow-origin': '*',
+      });
+      response.end(body);
+    }
+  );
+  await rm(folder, { recursive: true });
+  await new Promise<void>((ready) => server.listen(SERVER_PAGE_PORT, '127.0.0.1', ready));
+  return () => {
+    server.close();
+  };
 }
 
 // ECHO_SHOTS_LIVE_CSS=1 layers echo/theme.css as it is on disk over the built
@@ -345,6 +395,15 @@ const homeEmpty: View = {
   },
 };
 
+// The same pane with the homeserver's page.
+const homeServerInfo: View = {
+  name: 'home-server-info',
+  open: async (page) => {
+    await home.open(page);
+    await expect(page.locator('.echo-server-info')).toBeVisible({ timeout: 10_000 });
+  },
+};
+
 // The rail's create menu, with New chat (echo/create-menu.ts).
 const createMenu: View = {
   name: 'create-menu',
@@ -501,6 +560,7 @@ test.describe('app', () => {
 
   test('app', async ({ context, page }) => {
     await holdReadState(context);
+    const closeServerPage = await serverPage();
     await liveCss(context);
     await signIn(page);
     for (const view of [home, timeline, members]) {
@@ -512,6 +572,11 @@ test.describe('app', () => {
     await page.emulateMedia({ colorScheme: 'dark' });
     for (const view of spaceFilters) await capture(page, `app-dark-${view.name}`, inApp(view));
     await capture(page, 'app-dark-home-empty', inApp(homeEmpty));
+    for (const scheme of ['light', 'dark'] satisfies Scheme[]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await capture(page, `app-${scheme}-home-server-info`, inApp(homeServerInfo));
+    }
+    closeServerPage();
     await capture(page, 'app-dark-create-menu', inApp(createMenu));
     await capture(page, 'app-dark-space-dm-open', inApp(spaceDm));
     await capture(page, 'app-dark-collapsed', inApp(collapsedSection));
