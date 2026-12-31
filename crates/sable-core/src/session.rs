@@ -510,6 +510,43 @@ impl ClientRole {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
+async fn native_store_config(
+    store_id: &str,
+    role: ClientRole,
+    lock: matrix_sdk_common::cross_process_lock::CrossProcessLockConfig,
+) -> Result<matrix_sdk_base::store::StoreConfig, matrix_sdk::ClientBuildError> {
+    let store = role.store_config(std::path::Path::new(store_id).join("store"));
+    let cache = store
+        .clone()
+        .path(std::path::Path::new(store_id).join("cache"));
+    // The iOS extension taking the event cache's lock keeps the app from opening a room, or
+    // makes it reload the open ones, so a notification client keeps its caches in memory.
+    let caches = async {
+        if role.is_account() {
+            futures_util::try_join!(
+                matrix_sdk::SqliteEventCacheStore::open_with_config(&cache),
+                matrix_sdk::SqliteMediaStore::open_with_config(&cache),
+            )
+            .map(Some)
+        } else {
+            Ok(None)
+        }
+    };
+    let (state, crypto, caches) = futures_util::try_join!(
+        matrix_sdk::SqliteStateStore::open_with_config(&store),
+        matrix_sdk::SqliteCryptoStore::open_with_config(&store),
+        caches,
+    )?;
+    let config = matrix_sdk_base::store::StoreConfig::new(lock)
+        .state_store(state)
+        .crypto_store(crypto);
+    Ok(match caches {
+        Some((event_cache, media)) => config.event_cache_store(event_cache).media_store(media),
+        None => config,
+    })
+}
+
 /// Also names the client in the OAuth refresh lock, so no two clients share a holder.
 #[cfg(not(target_family = "wasm"))]
 fn lock_holder() -> String {
@@ -555,35 +592,7 @@ async fn build_account_client(
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         let lock = matrix_sdk_common::cross_process_lock::CrossProcessLockConfig::SingleProcess;
 
-        let store = role.store_config(std::path::Path::new(store_id).join("store"));
-        let cache = store
-            .clone()
-            .path(std::path::Path::new(store_id).join("cache"));
-        // The iOS extension taking the event cache's lock keeps the app from opening a room, or
-        // makes it reload the open ones, so a notification client keeps its caches in memory.
-        let caches = async {
-            if role.is_account() {
-                futures_util::try_join!(
-                    matrix_sdk::SqliteEventCacheStore::open_with_config(&cache),
-                    matrix_sdk::SqliteMediaStore::open_with_config(&cache),
-                )
-                .map(Some)
-            } else {
-                Ok(None)
-            }
-        };
-        let (state, crypto, caches) = futures_util::try_join!(
-            matrix_sdk::SqliteStateStore::open_with_config(&store),
-            matrix_sdk::SqliteCryptoStore::open_with_config(&store),
-            caches,
-        )?;
-        let config = matrix_sdk_base::store::StoreConfig::new(lock.clone())
-            .state_store(state)
-            .crypto_store(crypto);
-        let config = match caches {
-            Some((event_cache, media)) => config.event_cache_store(event_cache).media_store(media),
-            None => config,
-        };
+        let config = native_store_config(store_id, role, lock.clone()).await?;
         let base = std::sync::Arc::new(matrix_sdk_base::BaseClient::new(
             config,
             THREADING_SUPPORT,

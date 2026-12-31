@@ -15,6 +15,7 @@ import EchoSettings from './components/EchoSettings.svelte';
 import FeedbackSettings from './components/FeedbackSettings.svelte';
 import PhoneLayoutSettings from './components/PhoneLayoutSettings.svelte';
 import ReactionSettings from './components/ReactionSettings.svelte';
+import ServerInfoSettings from './components/ServerInfoSettings.svelte';
 import UpdateSettings from './components/UpdateSettings.svelte';
 
 /** echo's category (echo/settings-category.ts): the desktop room list. */
@@ -46,6 +47,13 @@ export const echoPhoneLayoutSettings: CategoryPanel = {
   when: () => echoActive() && !desktop.current,
 };
 
+/** echo's category, on the desktop: your homeserver's page in the empty pane. */
+export const echoServerInfoSettings: CategoryPanel = {
+  component: ServerInfoSettings,
+  section: 'echo-home',
+  when: () => echoActive() && desktop.current,
+};
+
 /** echo's category, in the desktop app: "Update without asking" (echo/updates.svelte.ts). */
 export const echoUpdateSettings: CategoryPanel = {
   component: UpdateSettings,
@@ -63,6 +71,7 @@ export const echoFeedbackSettings: CategoryPanel = {
 /** Everything in echo's own category (echo/settings-category.ts), in order. */
 export const echoCategoryPanels: CategoryPanel[] = [
   echoRoomListSettings,
+  echoServerInfoSettings,
   echoPhoneLayoutSettings,
   echoUpdateSettings,
   echoFeedbackSettings,

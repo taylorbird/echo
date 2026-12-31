@@ -9,6 +9,8 @@ export const VISUAL_DIR = dirname(fileURLToPath(import.meta.url));
 export const OUT_DIR = join(VISUAL_DIR, 'out');
 const STATE_PATH = join(OUT_DIR, '.homeserver.json');
 export const SKIPPED_PATH = join(OUT_DIR, '.skipped.json');
+/** Where shots.spec.ts serves the throwaway homeserver's own page. */
+export const SERVER_PAGE_PORT = 4198;
 
 export type ShotsState = SeededAccount & { baseUrl: string; containerId: string };
 

@@ -38,6 +38,7 @@ Screenshots land in `echo/visual/out/` (gitignored), replaced on every run:
 | `app-{light,dark}-{home,timeline,members}.png` | the same views with the macOS app's chrome (`data-echo-app`, `data-tauri-os`, `data-client-decorations` set on `<html>` by hand): floating panes, no title band |
 | `app-dark-space-{all,rooms,dms,recent}.png` | the Work space in the app with each rail sub-filter selected; the selected row's box goes to `out/.pill-space-<filter>.json`, to check the pill against it |
 | `app-dark-home-empty.png` | Home with no room open: echo's empty pane; checks the band's DM tiles open in Home |
+| `app-{light,dark}-home-server-info` | The same pane with the homeserver's own page (MSC4079), served by the harness; Chromium only |
 | `app-dark-create-menu.png` | the rail's create (+) menu, with New chat |
 | `app-dark-space-dm-open.png` | the DM with Alex opened from the Work space's DMs: it stays in the space |
 | `app-dark-collapsed.png` | #general open with its section collapsed: the open room stays, with the marker for the folded rest |

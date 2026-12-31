@@ -1555,6 +1555,19 @@ mod tests {
 
     const COLD_ROOM: &str = "!cold:example.org";
 
+    /// The stores close in the background, so the folder can still be in use for a moment.
+    async fn remove_data_dir(path: &std::path::Path) {
+        for _ in 0..20 {
+            match tokio::fs::remove_dir_all(path).await {
+                Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => {
+                    tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+                }
+                result => return result.unwrap(),
+            }
+        }
+        panic!("{} stayed in use", path.display());
+    }
+
     struct ColdFixture {
         data_dir: std::path::PathBuf,
         client: Option<matrix_sdk::Client>,
@@ -1663,7 +1676,7 @@ mod tests {
         );
         assert!(!fixture.data_dir.join("session.json").exists());
 
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     async fn shared_room_key(client: &matrix_sdk::Client) -> OutboundGroupSession {
@@ -2000,7 +2013,7 @@ mod tests {
             fixture.decrypt("A", &message).await,
             ColdPush::Clear(_)
         ));
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
 
         let mut rules = Ruleset::server_default(user_id!("@alice:example.org"));
         rules
@@ -2019,7 +2032,7 @@ mod tests {
             .await;
 
         assert_eq!(fixture.decrypt("A", &message).await, ColdPush::Discard);
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     fn cold_room_without_me() -> JoinedRoomBuilder {
@@ -2055,7 +2068,7 @@ mod tests {
             .await;
 
         assert_eq!(fixture.decrypt("A", &sticker).await, ColdPush::Unevaluated);
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
 
         let fixture = ColdFixture::new("fetched-member", cold_room_without_me(), None).await;
         let factory =
@@ -2080,7 +2093,7 @@ mod tests {
             fixture.decrypt("A", &message).await,
             ColdPush::Clear(_)
         ));
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2094,7 +2107,7 @@ mod tests {
             .await;
 
         assert_eq!(fixture.decrypt("A", &message).await, ColdPush::Unevaluated);
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2133,7 +2146,7 @@ mod tests {
         let clear = serde_json::from_str::<serde_json::Value>(&clear).unwrap();
         assert_eq!(clear["content"]["body"], "hello");
         assert_eq!(clear.get(super::NOISY_KEY), None);
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2165,7 +2178,7 @@ mod tests {
         let clear = serde_json::from_str::<serde_json::Value>(&clear).unwrap();
         assert_eq!(clear["content"]["body"], "ring");
         assert_eq!(clear[super::NOISY_KEY], true);
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2190,7 +2203,7 @@ mod tests {
             fixture.decrypt_locally(&unknown).await,
             ColdPush::NeedsKey { quietly: false }
         );
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
 
         let mut rules = Ruleset::server_default(user_id!("@alice:example.org"));
         rules.override_.insert(
@@ -2209,7 +2222,7 @@ mod tests {
             fixture.decrypt_locally(&unknown).await,
             ColdPush::NeedsKey { quietly: true }
         );
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     async fn fetch(fixture: &ColdFixture, device: &str, event: serde_json::Value) -> PushFetchView {
@@ -2289,7 +2302,7 @@ mod tests {
             matches!(fetched, PushFetchView::Event { .. }),
             "{fetched:?}"
         );
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2308,7 +2321,7 @@ mod tests {
         assert_eq!(event.content["body"], "while the app runs");
 
         drop(app);
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2347,7 +2360,8 @@ mod tests {
         let backup = Mock::given(method("GET"))
             .and(path_regex("/room_keys/keys/.+/.+$"))
             .respond_with(ResponseTemplate::new(200).set_body_json(encrypted_key))
-            .expect(1)
+            // The SDK can ask twice: while syncing keys, and for the message.
+            .expect(1..)
             .mount_as_scoped(fixture.server.server())
             .await;
         fixture
@@ -2401,7 +2415,7 @@ mod tests {
         assert_eq!(event.content["body"], "recovered while closed");
         drop(session);
         drop(backup);
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2426,7 +2440,7 @@ mod tests {
             PushFetchView::Unavailable
         ));
 
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2442,7 +2456,7 @@ mod tests {
         };
         assert!(event.noisy);
 
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2465,7 +2479,7 @@ mod tests {
         assert_eq!(again.sender, first.sender);
         assert_eq!(again.image.unwrap().path, image_file.path);
 
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2484,7 +2498,7 @@ mod tests {
         assert!(media.image.is_none());
         assert!(media.sender.is_some());
 
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[test]
@@ -2658,7 +2672,7 @@ mod tests {
         );
 
         drop(session);
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     async fn session(fixture: &ColdFixture) -> super::PushSession {
@@ -2732,7 +2746,7 @@ mod tests {
                 .await
         );
 
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     #[tokio::test]
@@ -2756,7 +2770,7 @@ mod tests {
 
         assert!(session(&fixture).await.mark_read("$notified", true,).await);
 
-        tokio::fs::remove_dir_all(&fixture.data_dir).await.unwrap();
+        remove_data_dir(&fixture.data_dir).await;
     }
 
     const OAUTH_USER: &str = "@example:localhost";
@@ -2877,7 +2891,7 @@ mod tests {
 
         assert_eq!(saved_refresh_token(&store, &store_dir).await, "new-refresh");
         drop(client);
-        tokio::fs::remove_dir_all(&data_dir).await.unwrap();
+        remove_data_dir(&data_dir).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -2910,7 +2924,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(saved_refresh_token(&store, &store_dir).await, "new-refresh");
-        tokio::fs::remove_dir_all(&data_dir).await.unwrap();
+        remove_data_dir(&data_dir).await;
     }
 
     #[tokio::test]
@@ -2946,7 +2960,7 @@ mod tests {
             "prev-refresh-token"
         );
         drop(client);
-        tokio::fs::remove_dir_all(&data_dir).await.unwrap();
+        remove_data_dir(&data_dir).await;
     }
 
     #[tokio::test]
@@ -2992,7 +3006,7 @@ mod tests {
 
         assert_eq!(store.load().await.unwrap(), saved);
         drop(client);
-        tokio::fs::remove_dir_all(&data_dir).await.unwrap();
+        remove_data_dir(&data_dir).await;
     }
 
     struct SharedLogin {

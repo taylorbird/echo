@@ -85,6 +85,8 @@ mod echo_brand;
 mod echo_reactions;
 #[path = "../../../echo/core/receipts.rs"]
 mod echo_receipts;
+#[path = "../../../echo/core/server_info.rs"]
+mod echo_server_info;
 mod widgets;
 
 use std::{

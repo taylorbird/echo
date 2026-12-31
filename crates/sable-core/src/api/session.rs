@@ -6,6 +6,7 @@ use matrix_sdk::ruma::api::federation::discovery::get_server_version;
 use serde::{Deserialize, Serialize};
 
 use super::Handler;
+use crate::echo_server_info::ServerInfoParams;
 use crate::protocol::{
     HomeserverSoftwareView, OpenIdTokenView, RpcError, SessionInfo, SyncStatus, TermsPolicyView,
 };
@@ -31,6 +32,7 @@ domain! {
     integration_manager_terms,
     accept_integration_manager_terms,
     known_rooms,
+    server_info,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]

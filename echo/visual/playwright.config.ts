@@ -1,6 +1,7 @@
 import { readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+import { SERVER_PAGE_PORT } from './state';
 
 // echo's screenshot harness: `mise run echo:shots`. See echo/visual/README.md.
 const root = resolve(import.meta.dirname, '../..');
@@ -51,6 +52,15 @@ export default defineConfig({
   globalTeardown: './global.teardown.ts',
   use: {
     ...devices[browser],
+    // The throwaway homeserver's name leads to shots.spec.ts's own server (serverPage).
+    ...(browser === 'Desktop Chrome' && {
+      launchOptions: {
+        args: [
+          `--host-resolver-rules=MAP test.local:443 127.0.0.1:${String(SERVER_PAGE_PORT)}`,
+          '--ignore-certificate-errors',
+        ],
+      },
+    }),
     baseURL: origin,
     contextOptions: { reducedMotion: 'reduce' },
     // A view that can't be reached is skipped, so fail its steps fast.

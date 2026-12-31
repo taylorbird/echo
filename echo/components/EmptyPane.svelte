@@ -1,6 +1,7 @@
 <!-- echo: the main pane of a place with no room open. echo-gomuks showed
      nothing there (gomuks web/src/ui/MainScreen.tsx), so this is the bare chat
-     surface, without Sable's welcome, support and donate cards. It takes
+     surface, without Sable's welcome, support and donate cards, unless your
+     homeserver publishes a page of its own (ServerInfo.svelte). It takes
      HomeLanding's props and stands in for it: Home's and the rooms outside
      spaces' pages import this instead. On phones or with echo off it renders
      Sable's HomeLanding unchanged.
@@ -18,6 +19,8 @@
   import { preferences } from '#lib/settings/preferences.svelte.js';
   import { BREAKPOINTS } from '#lib/ui/breakpoints.js';
   import { echoActive } from '../active.js';
+  import { echoServerInfo } from '../server-info.svelte.js';
+  import ServerInfo from './ServerInfo.svelte';
 
   let props: ComponentProps<typeof HomeLanding> = $props();
   const appLayout = new MediaQuery(BREAKPOINTS.appLayout);
@@ -39,7 +42,9 @@
 </svelte:head>
 
 {#if empty}
-  <main class="echo-empty-pane" aria-label={i18n.t(props.titleKey ?? 'nav.home')}></main>
+  <main class="echo-empty-pane" aria-label={i18n.t(props.titleKey ?? 'nav.home')}>
+    {#if echoServerInfo.show}<ServerInfo />{/if}
+  </main>
 {:else}
   <HomeLanding {...props} />
 {/if}
@@ -47,7 +52,9 @@
 <style>
   .echo-empty-pane {
     background: var(--echo-chat);
+    display: flex;
     height: 100%;
+    overflow-y: auto;
     width: 100%;
   }
 </style>
