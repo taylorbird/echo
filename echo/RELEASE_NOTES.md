@@ -1,4 +1,5 @@
-echo 1.9.2 fixes notification counts you couldn't find or clear.
+echo 1.10.0 shows your homeserver's own page when no room is open.
 
-- The Dock could show a number with nothing in the room list or Inbox to explain it, for example after someone changed their name. The Inbox now lists those rooms, and "Mark all as read" clears them.
-- Reading a room to the end now also clears notifications from events the room doesn't show.
+- If your server publishes a welcome page, with news and links for its members, it now appears in the main pane when no room is open. Each link shows where it really leads. To hide it, turn off "Show your server's page" in Settings → echo → Home.
+- Clicking a notification brings echo's window back if it was hidden.
+- If a room's messages fail to load, echo tries again before showing an error.
