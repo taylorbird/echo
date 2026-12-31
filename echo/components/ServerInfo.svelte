@@ -19,7 +19,7 @@
   import { formatDate } from '#lib/ui/date-time.js';
   import Avatar from '#lib/ui/primitives/Avatar.svelte';
 
-  // The core asks the server only when its copy is an hour old.
+  // The core only asks the server once its copy is out of date.
   const CHECK_MS = 60 * 60 * 1000;
 
   const core = useCoreClient();

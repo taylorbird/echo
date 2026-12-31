@@ -9,10 +9,12 @@
 //! (`matrix_html::display_html`) and may only show images from Matrix media, never from the web.
 //! Links with a scheme the proposal doesn't allow are dropped, and each one says where it leads.
 //!
-//! The last good copy is kept in the account's store and used while it is under an hour old, or
-//! when the file can't be fetched. Hooked into Sable's `session` calls
-//! (`crates/sable-core/src/api/session.rs`) as `session.server_info`; drawn by
-//! echo/components/ServerInfo.svelte.
+//! The last good copy is kept in the account's store and used for as long as the server's
+//! `Cache-Control` says (an hour if it says nothing, a day at most), or when the file can't be
+//! fetched. After that the server is asked whether it changed (`ETag`).
+//!
+//! Hooked into Sable's `session` calls (`crates/sable-core/src/api/session.rs`) as
+//! `session.server_info`; drawn by echo/components/ServerInfo.svelte.
 
 use std::sync::Arc;
 
@@ -29,6 +31,10 @@ use crate::{Core, matrix_html};
 const KEYS: [&str; 2] = ["m.server_info", "org.matrix.msc4079.server_info"];
 const STORE_KEY: &[u8] = b"echo.server_info";
 const FRESH_MS: u64 = 60 * 60 * 1000;
+/// Bounds on what a server may ask for: opening Home over and over must not flood it, and the
+/// proposal wants a check at least daily.
+const MIN_FRESH_MS: u64 = 60 * 1000;
+const MAX_FRESH_MS: u64 = 24 * 60 * 60 * 1000;
 const MAX_FILE_BYTES: usize = 1024 * 1024;
 const MAX_BODY_BYTES: usize = 64 * 1024;
 const MAX_REPRESENTATIONS: usize = 4;
@@ -87,6 +93,8 @@ impl Handler for ServerInfoParams {
 #[derive(Debug, Serialize, Deserialize)]
 struct Kept {
     fetched_ms: u64,
+    fresh_ms: u64,
+    etag: Option<String>,
     /// As the server sent it: it is cleaned each time it is read.
     info: Option<Value>,
 }
@@ -101,16 +109,28 @@ async fn current(client: &Client, url: &str, now: u64, cached: bool) -> Option<V
     };
     let fresh = kept
         .as_ref()
-        .is_some_and(|kept| now.saturating_sub(kept.fetched_ms) < FRESH_MS);
+        .is_some_and(|kept| now.saturating_sub(kept.fetched_ms) < kept.fresh_ms);
     if cached || fresh {
         return kept?.info;
     }
-    let Some(file) = fetch(client, url).await else {
-        return kept?.info;
-    };
-    let kept = Kept {
-        fetched_ms: now,
-        info: published(&file),
+    let etag = kept.as_ref().and_then(|kept| kept.etag.as_deref());
+    let kept = match fetch(client, url, etag).await {
+        Fetched::File {
+            file,
+            fresh_ms,
+            etag,
+        } => Kept {
+            fetched_ms: now,
+            fresh_ms,
+            etag,
+            info: published(&file),
+        },
+        Fetched::Unchanged { fresh_ms } => Kept {
+            fetched_ms: now,
+            fresh_ms,
+            ..kept?
+        },
+        Fetched::Failed => return kept?.info,
     };
     if let Ok(bytes) = serde_json::to_vec(&kept)
         && let Err(error) = client
@@ -123,25 +143,85 @@ async fn current(client: &Client, url: &str, now: u64, cached: bool) -> Option<V
     kept.info
 }
 
-/// The well-known file, or nothing when it can't be fetched or isn't JSON.
-async fn fetch(client: &Client, url: &str) -> Option<Value> {
-    let response = match client.http_client().get(url).send().await {
+enum Fetched {
+    File {
+        file: Value,
+        fresh_ms: u64,
+        etag: Option<String>,
+    },
+    Unchanged {
+        fresh_ms: u64,
+    },
+    /// It can't be fetched, or isn't a JSON object.
+    Failed,
+}
+
+async fn fetch(client: &Client, url: &str, etag: Option<&str>) -> Fetched {
+    let request = client.http_client().get(url);
+    // A browser does this itself, and would ask the server's leave to send the header.
+    #[cfg(not(target_family = "wasm"))]
+    let request = match etag {
+        Some(etag) => request.header(http::header::IF_NONE_MATCH, etag),
+        None => request,
+    };
+    #[cfg(target_family = "wasm")]
+    let _ = etag;
+    let response = match request.send().await {
         Ok(response) => response,
         Err(error) => {
             tracing::debug!("the server info was not fetched: {error}");
-            return None;
+            return Fetched::Failed;
         }
     };
+    let header = |name| {
+        response
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(ToOwned::to_owned)
+    };
+    let fresh_ms = fresh_for(header(http::header::CACHE_CONTROL).as_deref());
+    if response.status() == http::StatusCode::NOT_MODIFIED {
+        return Fetched::Unchanged { fresh_ms };
+    }
     if !response.status().is_success() {
-        return None;
+        return Fetched::Failed;
     }
-    let text = response.text().await.ok()?;
-    if text.len() > MAX_FILE_BYTES {
-        return None;
+    let etag = header(http::header::ETAG);
+    match response.text().await {
+        Ok(text) if text.len() <= MAX_FILE_BYTES => serde_json::from_str::<Value>(&text)
+            .ok()
+            .filter(Value::is_object)
+            .map_or(Fetched::Failed, |file| Fetched::File {
+                file,
+                fresh_ms,
+                etag,
+            }),
+        _ => Fetched::Failed,
     }
-    serde_json::from_str::<Value>(&text)
-        .ok()
-        .filter(Value::is_object)
+}
+
+/// How long a `Cache-Control` header lets a copy be used.
+fn fresh_for(cache_control: Option<&str>) -> u64 {
+    let directives: Vec<_> = cache_control
+        .unwrap_or_default()
+        .split(',')
+        .map(|directive| directive.trim().to_ascii_lowercase())
+        .collect();
+    if directives
+        .iter()
+        .any(|directive| directive == "no-store" || directive == "no-cache")
+    {
+        return MIN_FRESH_MS;
+    }
+    directives
+        .iter()
+        .find_map(|directive| directive.strip_prefix("max-age=")?.parse::<u64>().ok())
+        .map_or(FRESH_MS, |seconds| {
+            seconds
+                .saturating_mul(1000)
+                .clamp(MIN_FRESH_MS, MAX_FRESH_MS)
+        })
 }
 
 fn published(file: &Value) -> Option<Value> {
@@ -272,7 +352,7 @@ fn destination(url: &str) -> Option<(String, String)> {
 mod tests {
     use matrix_sdk::test_utils::mocks::MatrixMockServer;
     use serde_json::json;
-    use wiremock::matchers::{method, path};
+    use wiremock::matchers::{header, method, path};
     use wiremock::{Mock, ResponseTemplate};
 
     use super::*;
@@ -450,5 +530,56 @@ mod tests {
         let _removed = answer(ResponseTemplate::new(200).set_body_json(json!({})), 1).await;
         assert_eq!(current(&client, &url, FRESH_MS + 1, false).await, None);
         assert_eq!(current(&client, &url, FRESH_MS + 2, true).await, None);
+    }
+
+    #[test]
+    fn the_server_says_how_long_its_page_keeps_within_bounds() {
+        for (header, fresh_ms) in [
+            (None, FRESH_MS),
+            (Some("public"), FRESH_MS),
+            (Some("max-age=soon"), FRESH_MS),
+            (Some("public, Max-Age=600"), 600_000),
+            (Some("max-age=0"), MIN_FRESH_MS),
+            (Some("no-store, max-age=600"), MIN_FRESH_MS),
+            (Some("max-age=99999999999999999999"), FRESH_MS),
+            (Some("max-age=31536000"), MAX_FRESH_MS),
+        ] {
+            assert_eq!(fresh_for(header), fresh_ms, "{header:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unchanged_page_is_kept_without_sending_it_again() {
+        let server = MatrixMockServer::new().await;
+        let client = server.client_builder().build().await;
+        let url = format!("{}/.well-known/matrix/client", server.server().uri());
+        let info = json!({"links": []});
+        Mock::given(method("GET"))
+            .and(path("/.well-known/matrix/client"))
+            .and(header("if-none-match", "\"v1\""))
+            .respond_with(ResponseTemplate::new(304).insert_header("cache-control", "max-age=120"))
+            .expect(2)
+            .with_priority(1)
+            .mount(server.server())
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/.well-known/matrix/client"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("etag", "\"v1\"")
+                    .insert_header("cache-control", "max-age=60")
+                    .set_body_json(json!({ "m.server_info": info })),
+            )
+            .expect(1)
+            .mount(server.server())
+            .await;
+
+        for now in [0, 59_999, 60_000, 179_999, 180_000] {
+            assert_eq!(
+                current(&client, &url, now, false).await,
+                Some(info.clone()),
+                "{now}"
+            );
+        }
     }
 }
